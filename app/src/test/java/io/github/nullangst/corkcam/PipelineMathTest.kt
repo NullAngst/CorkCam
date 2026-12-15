@@ -18,7 +18,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import javax.imageio.ImageIO
+import java.util.zip.Inflater
 import kotlin.math.pow
 
 class PipelineMathTest {
@@ -82,10 +82,36 @@ class PipelineMathTest {
             val png = PngExport(out, 3, 2, sixteen, false, ExifBuilder.build(meta), "<x/>")
             png.writeRows(IntArray(3 * 3 * 2) { if (it % 3 == 0) 65535 else 0 }, 2)
             png.finish()
-            val img = ImageIO.read(out.toByteArray().inputStream())
-            assertEquals(3, img.width)
-            assertEquals(2, img.height)
-            assertEquals(0xff0000, img.getRGB(1, 1) and 0xffffff)
+            val bytes = out.toByteArray()
+            val buf = ByteBuffer.wrap(bytes)
+            assertEquals(0x89504e47.toInt(), buf.getInt(0))
+            // Walk the chunks, collect IDAT, check IHDR.
+            var pos = 8
+            val idat = ByteArrayOutputStream()
+            var width = 0
+            var depth = 0
+            val types = mutableListOf<String>()
+            while (pos < bytes.size) {
+                val len = buf.getInt(pos)
+                val type = String(bytes, pos + 4, 4, Charsets.US_ASCII)
+                types += type
+                if (type == "IHDR") { width = buf.getInt(pos + 8); depth = bytes[pos + 16].toInt() }
+                if (type == "IDAT") idat.write(bytes, pos + 8, len)
+                pos += 12 + len
+            }
+            assertEquals(listOf("IHDR", "sRGB", "eXIf", "iTXt", "IDAT", "IEND"), types)
+            assertEquals(3, width)
+            assertEquals(if (sixteen) 16 else 8, depth)
+            val inf = Inflater()
+            inf.setInput(idat.toByteArray())
+            val raw = ByteArray(1024)
+            val n = inf.inflate(raw)
+            val rowBytes = 3 * (if (sixteen) 6 else 3)
+            assertEquals(2 * (rowBytes + 1), n)
+            // First row, first pixel: Paeth predictor is 0, so the bytes are the values.
+            assertEquals(4, raw[0].toInt())
+            assertEquals(0xff, raw[1].toInt() and 0xff)
+            assertEquals(0, raw[1 + (if (sixteen) 2 else 1)].toInt())
         }
     }
 
