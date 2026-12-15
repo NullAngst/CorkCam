@@ -1,0 +1,78 @@
+name: Build release
+
+# Run by hand from the Actions tab, picking the release tag under
+# "Use workflow from". Never runs on a tag push.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse to run on a branch
+        shell: bash
+        run: |
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
+            printf '::error::This workflow builds from a tag. Pick the release tag under "Use workflow from", not a branch (got %s).\n' "$GITHUB_REF_NAME"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - name: Refuse to run without a release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            printf '::error::No release exists for tag %s. Create the release on the Releases page first, then run this again.\n' "$GITHUB_REF_NAME"
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode signing keystore
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            printf '::error::Repo secret KEYSTORE_BASE64 is missing. See README, Making a release.\n'
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d >"$RUNNER_TEMP/release.keystore"
+
+      - name: Build signed APK
+        shell: bash
+        env:
+          SIGNING_STORE_FILE: ${{ runner.temp }}/release.keystore
+          SIGNING_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          export VERSION_NAME="${GITHUB_REF_NAME#v}"
+          bash ./gradlew --no-daemon assembleRelease
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/CorkCam-${VERSION_NAME}.apk"
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*.apk
+
+      - name: Attach APK to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/*.apk --clobber

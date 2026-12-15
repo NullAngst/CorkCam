@@ -1,0 +1,53 @@
+name: Checks
+
+# Pushes to main and pull requests only run checks. Nothing here builds a release.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Files uploaded through GitHub's web UI lose the executable bit, so gradlew
+      # and scripts are always run through bash.
+      - name: Lint, unit tests, debug build
+        shell: bash
+        run: |
+          set -o pipefail
+          bash ./gradlew --no-daemon --stacktrace lintDebug testDebugUnitTest assembleDebug 2>&1 | tee build.log
+
+      - name: Report build errors as annotations
+        if: failure()
+        shell: bash
+        run: bash .github/scripts/report_errors.sh build.log
+
+      - name: Upload debug APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CorkCam-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            build.log
+            app/build/reports/
+          if-no-files-found: ignore
