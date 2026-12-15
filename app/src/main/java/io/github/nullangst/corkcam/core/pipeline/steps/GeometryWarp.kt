@@ -16,8 +16,10 @@ import kotlin.math.max
 object GeometryWarp {
 
     class Params(
-        /** Crop in normalized source coordinates: left, top, right, bottom. */
+        /** Crop in normalized upright coordinates: left, top, right, bottom. */
         val crop: FloatArray,
+        /** EXIF orientation of the source: 1, 3, 6 or 8. */
+        val orientation: Int,
         val rotationRad: Float,
         val warp: WarpRectilinear?,
         /** Emulated lens distortion, negative for barrel. */
@@ -42,6 +44,16 @@ uniform float uLensK;
 uniform vec3 uCa;
 uniform float uZoom;
 uniform float uLod;
+uniform int uOrient;
+uniform vec2 uUpSize;
+
+// Upright normalized coordinates to sensor normalized coordinates.
+vec2 toSensor(vec2 u) {
+    if (uOrient == 6) return vec2(u.y, 1.0 - u.x);
+    if (uOrient == 8) return vec2(1.0 - u.y, u.x);
+    if (uOrient == 3) return vec2(1.0 - u.x, 1.0 - u.y);
+    return u;
+}
 
 vec2 dngWarp(vec2 q, int plane) {
     vec2 px = q * uInSize;
@@ -62,18 +74,18 @@ vec2 dngWarp(vec2 q, int plane) {
 void main() {
     vec2 p = mix(uCrop.xy, uCrop.zw, vUv);
     vec2 cc = (uCrop.xy + uCrop.zw) * 0.5;
-    vec2 dpx = (p - cc) * uInSize;
+    vec2 dpx = (p - cc) * uUpSize;
     float cs = cos(uRot), sn = sin(uRot);
     dpx = vec2(cs * dpx.x - sn * dpx.y, sn * dpx.x + cs * dpx.y);
-    p = cc + dpx / uInSize;
+    p = cc + dpx / uUpSize;
 
-    vec2 halfSize = uInSize * 0.5;
-    vec2 rel = (p - 0.5) * uInSize / length(halfSize);
+    vec2 halfSize = uUpSize * 0.5;
+    vec2 rel = (p - 0.5) * uUpSize / length(halfSize);
     float r2 = dot(rel, rel);
     vec3 outc;
     for (int ch = 0; ch < 3; ch++) {
         float s = (1.0 - uLensK * r2) * uCa[ch] / uZoom;
-        vec2 q = 0.5 + rel * s * length(halfSize) / uInSize;
+        vec2 q = toSensor(0.5 + rel * s * length(halfSize) / uUpSize);
         if (uWarp > 0) q = dngWarp(q, uWarp == 3 ? ch : 0);
         outc[ch] = textureLod(uIn, q, uLod)[ch];
     }
@@ -85,7 +97,10 @@ void main() {
 
     fun run(input: GlTexture, p: Params, outW: Int, outH: Int): GlTexture {
         val out = GlTexture.rgba16f(outW, outH)
-        val cropW = (p.crop[2] - p.crop[0]) * input.width
+        val swap = p.orientation == 6 || p.orientation == 8
+        val upW = if (swap) input.height else input.width
+        val upH = if (swap) input.width else input.height
+        val cropW = (p.crop[2] - p.crop[0]) * upW
         val scale = cropW / outW
         val lod = if (scale > 1.25f) max(0f, (ln(scale.toDouble()) / ln(2.0)).toFloat() - 0.5f) else 0f
         if (lod > 0f) input.generateMipmaps()
@@ -115,6 +130,8 @@ void main() {
             .set("uCa", p.lateralRed, 1f, p.lateralBlue)
             .set("uZoom", zoom)
             .set("uLod", lod)
+            .seti("uOrient", p.orientation)
+            .set("uUpSize", upW.toFloat(), upH.toFloat())
         for (i in 0 until 3) {
             prog.set("uKr[$i]", kr[i * 4], kr[i * 4 + 1], kr[i * 4 + 2], kr[i * 4 + 3])
             prog.set("uKt[$i]", kt[i * 2], kt[i * 2 + 1])
