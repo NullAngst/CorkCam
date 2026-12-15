@@ -1,0 +1,12 @@
+{
+  "id": "canon-ae1",
+  "name": "Canon AE-1",
+  "frame_mm": [36, 24],
+  "exposure_modes": ["auto", "shutter_priority", "manual"],
+  "shutter_speeds": ["1/1000", "1/500", "1/250", "1/125", "1/60", "1/30", "1/15", "1/8", "1/4", "1/2", 1, 2],
+  "bulb": true,
+  "iso_range": [25, 3200],
+  "metering": { "pattern": "center_weighted" },
+  "exposure_comp": { "backlight_ev": 1.5 },
+  "focus_screen": "split_image"
+}

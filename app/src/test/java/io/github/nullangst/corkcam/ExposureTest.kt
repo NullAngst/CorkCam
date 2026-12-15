@@ -1,0 +1,88 @@
+package io.github.nullangst.corkcam
+
+import io.github.nullangst.corkcam.core.emulation.AutoExposure
+import io.github.nullangst.corkcam.core.emulation.CameraProfileReader
+import io.github.nullangst.corkcam.core.emulation.ExposureSolver
+import io.github.nullangst.corkcam.core.emulation.SensorLimits
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class ExposureTest {
+
+    private val limits = SensorLimits(50, 6400, 1.0 / 16000, 1.0)
+    private val n = 1.68
+    private val body = CameraProfileReader.parseBody(File("src/main/assets/profiles/ae1.body.json").readText())
+    private val lens = CameraProfileReader.parseLens(File("src/main/assets/profiles/fd50_18.lens.json").readText())
+
+    @Test
+    fun evRoundTrips() {
+        val ev = ExposureSolver.ev100(n, 1.0 / 250, 200.0)
+        assertEquals(1.0 / 250, ExposureSolver.secondsFor(ev, n, 200.0), 1e-9)
+        assertEquals(200.0, ExposureSolver.isoFor(ev, n, 1.0 / 250), 1e-6)
+    }
+
+    @Test
+    fun autoKeepsBoxSpeedInDaylight() {
+        val e = AutoExposure.solve(12.0, n, 200, 50.0, limits, body, lens)
+        assertEquals(200, e.iso)
+        assertTrue(e.seconds < 1.0 / 100)
+        assertEquals(0.0, e.grainOffsetEv, 1e-3)
+        assertEquals(-0.3, e.meterOffsetEv, 1e-2)
+    }
+
+    @Test
+    fun brightSunLowersIsoWithoutFinerGrain() {
+        val e = AutoExposure.solve(15.0, n, 200, 50.0, limits, body, lens)
+        assertTrue(e.iso < 200)
+        assertEquals(0.0, e.grainOffsetEv, 1e-2)
+    }
+
+    @Test
+    fun shutterPriorityInBrightLightStaysExposed() {
+        val e = ExposureSolver.shutterPriority(15.0, n, 1.0 / 125, 200, limits, lens)
+        assertEquals(50, e.iso)
+        assertTrue(e.seconds < 1.0 / 125)
+        assertEquals(0.0, e.meterOffsetEv, 1e-6)
+    }
+
+    @Test
+    fun autoPushesInLowLightAndGrainFollows() {
+        val e = AutoExposure.solve(5.0, n, 200, 50.0, limits, body, lens)
+        assertEquals(1.0 / 100, e.seconds, 1e-9)
+        assertTrue(e.iso > 200)
+        assertEquals(-ExposureSolver.log2(e.iso / 200.0), e.grainOffsetEv, 1e-3)
+    }
+
+    @Test
+    fun shutterPriorityReportsSimulatedAperture() {
+        val ev = 13.0
+        val e = ExposureSolver.shutterPriority(ev, n, 1.0 / 125, 200, limits, lens)
+        val expected = kotlin.math.sqrt((1.0 / 125) * Math.pow(2.0, ev) * 2.0)
+        assertEquals(expected, e.simulatedAperture, 1e-6)
+        assertEquals(null, e.warning)
+    }
+
+    @Test
+    fun manualOverexposureIsPositive() {
+        val ev = 12.0
+        val t = ExposureSolver.secondsFor(ev, n, 200.0)
+        val e = ExposureSolver.manual(ev, n, t * 2, 200, 200, limits, lens)
+        assertEquals(1.0, e.meterOffsetEv, 1e-6)
+        assertEquals(1.0, e.grainOffsetEv, 1e-6)
+    }
+
+    @Test
+    fun bodyProfileParses() {
+        assertEquals("Canon AE-1", body.name)
+        assertEquals(1.0 / 1000, body.fastest, 1e-12)
+        assertEquals(2.0, body.slowest, 1e-12)
+        assertEquals(1.5, body.backlightEv!!, 1e-12)
+        assertEquals(1.0 / 125, body.snapShutter(1.0 / 140), 1e-12)
+        assertEquals(1.5, body.aspect, 1e-12)
+        assertEquals(1.5, lens.vignettingAt(1.8), 1e-12)
+        assertEquals(0.575, lens.vignettingAt(3.4), 1e-9)
+        assertEquals(0.0, lens.vignettingAt(11.0), 1e-12)
+    }
+}
