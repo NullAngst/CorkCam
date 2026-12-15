@@ -1,0 +1,166 @@
+package io.github.nullangst.corkcam.jobs
+
+import android.hardware.camera2.CameraManager
+import android.view.OrientationEventListener
+import android.view.Surface
+import io.github.nullangst.corkcam.CorkCamApp
+import io.github.nullangst.corkcam.core.Constants
+import io.github.nullangst.corkcam.core.camera.CameraDiscovery
+import io.github.nullangst.corkcam.core.camera.CameraSession
+import io.github.nullangst.corkcam.core.camera.MeterState
+import io.github.nullangst.corkcam.core.camera.PreviewSettings
+import io.github.nullangst.corkcam.core.camera.RawPath
+import io.github.nullangst.corkcam.core.camera.RawStreamSetup
+import io.github.nullangst.corkcam.core.camera.RearCameras
+import io.github.nullangst.corkcam.core.debug.CameraDump
+import io.github.nullangst.corkcam.core.debug.DebugLog
+import io.github.nullangst.corkcam.core.emulation.BodyProfile
+import io.github.nullangst.corkcam.core.emulation.LensProfile
+import io.github.nullangst.corkcam.core.emulation.SolvedExposure
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** What the camera screen shows about the camera itself. */
+data class CameraStatus(
+    val ready: Boolean = false,
+    val error: String? = null,
+    val path: RawPath = RawPath.STANDARD,
+    val lowResolution: Boolean = false,
+    val lensTooWide: Boolean = false,
+    val shooting: Boolean = false,
+    val lastExposure: SolvedExposure? = null,
+    val message: String? = null,
+)
+
+/**
+ * Runs the camera for the camera screen: opens the session, frames the
+ * emulated lens with the zoom ratio, picks the RAW path, and shoots. The
+ * screen only draws and calls this.
+ */
+class CameraController(private val app: CorkCamApp = CorkCamApp.instance) {
+
+    private val manager = app.getSystemService(CameraManager::class.java)
+    private var session: CameraSession? = null
+    private var surface: Surface? = null
+    private val lock = Mutex()
+    private val failedPaths = mutableSetOf<RawPath>()
+    @Volatile var deviceRotation = 0
+        private set
+
+    private val _meter = MutableStateFlow(MeterState())
+    /** The live meter, mirrored from the session so the screen can collect it before the camera opens. */
+    val meter: StateFlow<MeterState> = _meter
+    private var meterJob: kotlinx.coroutines.Job? = null
+
+    private val _status = MutableStateFlow(CameraStatus())
+    val status: StateFlow<CameraStatus> = _status
+    val cameras: RearCameras? get() = session?.cameras
+    val currentSession: CameraSession? get() = session
+
+    private val orientation = object : OrientationEventListener(app) {
+        override fun onOrientationChanged(deg: Int) {
+            if (deg == ORIENTATION_UNKNOWN) return
+            deviceRotation = ((deg + 45) / 90 * 90) % 360
+        }
+    }
+
+    /** Equivalent focal length being framed: the lens profile on its body, or a phone camera. */
+    fun framedFocal(lens: LensProfile?, body: BodyProfile?, phoneCameraEq: Double?): Double {
+        val cams = cameras
+        return when {
+            lens != null -> lens.focalMm * Constants.EQUIVALENT_DIAGONAL_MM / (body?.diagonalMm ?: Constants.EQUIVALENT_DIAGONAL_MM)
+            phoneCameraEq != null -> phoneCameraEq
+            else -> cams?.main?.equivalentFocalMm?.toDouble() ?: 24.0
+        }
+    }
+
+    suspend fun start(preview: Surface, focal: Double, settings: PreviewSettings) = lock.withLock {
+        surface = preview
+        runCatching {
+            val s = session ?: CameraSession(manager, CameraDiscovery.discover(manager)).also {
+                session = it
+                CameraDump.dumpAll(manager)
+            }
+            meterJob?.cancel()
+            meterJob = app.scope.launch { s.meter.collect { m -> _meter.value = m } }
+            val path = pathFor(s.cameras, focal)
+            s.open(preview, path)
+            s.updatePreview(settings.copy(zoomRatio = s.cameras.zoomFor(focal)))
+            orientation.enable()
+            app.sensorLogger.start()
+            publish(s.cameras, focal, path)
+        }.onFailure {
+            DebugLog.error("camera", "could not start the camera", it)
+            _status.value = _status.value.copy(ready = false, error = it.message)
+        }
+    }
+
+    /** Called when the look or the phone camera changes: reframe, and reconfigure if the RAW path changes. */
+    suspend fun reframe(focal: Double, settings: PreviewSettings) = lock.withLock {
+        val s = session ?: return@withLock
+        val preview = surface ?: return@withLock
+        val path = pathFor(s.cameras, focal)
+        if (path != s.path) runCatching { s.open(preview, path) }.onFailure { DebugLog.error("camera", "reconfigure failed", it) }
+        s.updatePreview(settings.copy(zoomRatio = s.cameras.zoomFor(focal)))
+        publish(s.cameras, focal, path)
+    }
+
+    fun updatePreview(settings: PreviewSettings, focal: Double) {
+        val s = session ?: return
+        s.updatePreview(settings.copy(zoomRatio = s.cameras.zoomFor(focal)))
+    }
+
+    suspend fun shoot(shot: ShotSettings): Result<CaptureJob.Outcome> {
+        val s = session ?: return Result.failure(IllegalStateException("camera not ready"))
+        _status.value = _status.value.copy(shooting = true, message = null)
+        val result = runCatching { CaptureJob.shoot(s, shot, app) }
+        result.onSuccess { _status.value = _status.value.copy(shooting = false, lastExposure = it.exposure) }
+        result.onFailure { e ->
+            DebugLog.error("capture", "shot failed on path ${s.path.label}", e)
+            val path = s.path
+            if (path == RawPath.CROPPED || path == RawPath.MAX_RES) {
+                // This path doesn't work on this phone: fall back for the rest of the session.
+                failedPaths += path
+                lock.withLock {
+                    surface?.let { surf -> runCatching { s.open(surf, pathFor(s.cameras, shot.framedFocalMm)) } }
+                }
+                publish(s.cameras, shot.framedFocalMm, s.path)
+                _status.value = _status.value.copy(shooting = false, message = "That RAW mode failed on this phone; switched to ${s.path.label}. Try again.")
+            } else {
+                _status.value = _status.value.copy(shooting = false, message = e.message)
+            }
+        }
+        return result
+    }
+
+    private fun pathFor(cams: RearCameras, focal: Double): RawPath {
+        val unit = cams.unitForFocal(focal)
+        return RawStreamSetup.choose(cams, focal / unit.equivalentFocalMm, unit, failedPaths)
+    }
+
+    private fun publish(cams: RearCameras, focal: Double, path: RawPath) {
+        val unit = cams.unitForFocal(focal)
+        val ratio = focal / unit.equivalentFocalMm
+        _status.value = _status.value.copy(
+            ready = true, error = null, path = path,
+            lowResolution = RawStreamSetup.isLowResolution(path, cams, ratio),
+            lensTooWide = ratio < 0.98,
+        )
+    }
+
+    fun stop() {
+        orientation.disable()
+        app.sensorLogger.stop()
+        session?.close()
+        _status.value = _status.value.copy(ready = false)
+    }
+
+    fun shutdown() {
+        stop()
+        session?.shutdown()
+        session = null
+    }
+}
