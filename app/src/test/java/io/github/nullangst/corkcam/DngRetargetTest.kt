@@ -20,15 +20,15 @@ class DngRetargetTest {
     private fun longs(o: ByteOrder, vararg v: Int) = ByteBuffer.allocate(v.size * 4).order(o).apply { v.forEach { putInt(it) } }.array()
 
     private fun gainMapList(top: Int, left: Int, bottom: Int, right: Int): ByteArray {
-        val params = ByteBuffer.allocate(76).order(ByteOrder.BIG_ENDIAN)
+        val params = ByteBuffer.allocate(80).order(ByteOrder.BIG_ENDIAN)
         params.putInt(top).putInt(left).putInt(bottom).putInt(right)
         params.putInt(0).putInt(1).putInt(2).putInt(2) // plane, planes, row pitch, col pitch
         params.putInt(1).putInt(1)                     // map points v, h
         params.putDouble(1.0).putDouble(1.0).putDouble(0.0).putDouble(0.0)
         params.putInt(1).putFloat(1.5f)                // map planes, one gain
-        val b = ByteBuffer.allocate(4 + 16 + 76).order(ByteOrder.BIG_ENDIAN)
+        val b = ByteBuffer.allocate(4 + 16 + 80).order(ByteOrder.BIG_ENDIAN)
         b.putInt(1)
-        b.putInt(9).putInt(0x01030000).putInt(0).putInt(76)
+        b.putInt(9).putInt(0x01030000).putInt(0).putInt(80)
         b.put(params.array())
         return b.array()
     }
@@ -43,7 +43,7 @@ class DngRetargetTest {
             E(34665, 4, 1, longs(order, 0)),
             E(50719, 4, 2, longs(order, 0, 0)), E(50720, 4, 2, longs(order, w, h)),
             E(50829, 3, 4, shorts(order, 0, 0, h, w)),
-            E(51009, 7, 96, gainMapList(1, 0, h, w)),
+            E(51009, 7, 100, gainMapList(1, 0, h, w)),
         )
         fun size(es: List<E>) = 2 + es.size * 12 + 4 + es.sumOf { if (it.bytes.size > 4) it.bytes.size else 0 }
         val exifAt = 8 + size(ifd0)
