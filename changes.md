@@ -4,7 +4,8 @@
 
 * Fixed a crash when a develop finished before Android had started the background service: the service now stops itself once the queue is idle
 * A DNG whose write fails is deleted instead of left empty in RAW, and empty DNGs are skipped and cleaned up
-* Fixed purple 50 MP photos: the full-resolution frame's color filter layout is worked out from the frame itself (and remembered per Android build), and its own black and white levels (10-bit, black 64) go into the DNG instead of the binned mode's (12-bit, black 256)
+* Fixed purple 50 MP photos. The Pixel 11 Pro XL's 50 MP RAW is quad-Bayer (each 2x2 block one color), not Bayer, so CorkCam now detects quad-Bayer data and remosaics it into the sensor's Bayer layout before writing the DNG, which Darktable needs too. Its own black and white levels (10-bit, black 64) go into the DNG instead of the binned mode's (12-bit, black 256). Phones whose full-resolution output is Bayer with a shifted layout get the layout worked out from the frame, remembered per Android build
+* Remosaiced 50 MP frames gain luminance detail over the binned 12 MP crop (about 2 dB in tests on real photos); color detail stays about the same, and noise per pixel is higher, since binning averages four pixels
 
 Reasons for changes: crash report and debug log from the Pixel 11 Pro XL. A failed 50 MP write left an empty DNG; its thumbnail failed instantly, the queue stopped the service before it started, and Android killed the app. The 50 MP frames came out magenta, which is what a color filter layout off by one pixel does: greens get read as red and blue.
 
