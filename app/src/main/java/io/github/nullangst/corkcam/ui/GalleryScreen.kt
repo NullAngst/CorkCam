@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
@@ -29,6 +28,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -87,18 +88,15 @@ fun GalleryScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                 IconButton(onClick = { confirmDelete = true }, enabled = chosen.isNotEmpty()) { Icon(Icons.Filled.Delete, contentDescription = "Delete selected") }
             } else {
                 TextButton(onClick = { selecting = true }) { Text("Select") }
+                IconButton(onClick = { selecting = true }, enabled = frames.isNotEmpty()) {
+                    Icon(Icons.Filled.Delete, contentDescription = "Select frames to delete")
+                }
                 IconButton(onClick = { importer.launch(arrayOf("image/x-adobe-dng", "image/dng", "application/octet-stream")) }) {
                     Icon(Icons.Filled.Upload, contentDescription = "Import DNG files")
                 }
             }
         }
-        if (queue.busy || queue.lastError != null) {
-            Text(
-                listOfNotNull(queue.current.takeIf { queue.busy }, queue.lastError?.let { "Last error: $it" }).joinToString("  "),
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-        }
+        QueueProgress(queue)
         if (frames.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No frames yet. Go take some.") }
         }
@@ -120,7 +118,11 @@ fun GalleryScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                         ),
                 ) {
                     thumb?.let { Image(it, contentDescription = item.file.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-                    if (item.pending) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(10.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                    if (item.pending) {
+                        // Still developing: dim whatever is there and spin until the thumbnail lands.
+                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+                        CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp), strokeWidth = 3.dp)
+                    }
                     if (isSel) Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.align(Alignment.BottomEnd))
                 }
             }
@@ -148,17 +150,10 @@ fun GalleryScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     }
 
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch { GalleryActions.delete(chosen) }
-                    confirmDelete = false; selecting = false; selected = emptySet()
-                }) { Text("Delete") }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
-            title = { Text("Delete ${chosen.size} frames?") },
-            text = { Text("This deletes the DNGs and their recipes from RAW. Exports stay.") },
-        )
+        DeleteFramesDialog(chosen.size, onDismiss = { confirmDelete = false }) { withExports ->
+            val doomed = chosen
+            io.github.nullangst.corkcam.CorkCamApp.instance.scope.launch { GalleryActions.delete(doomed, withExports) }
+            confirmDelete = false; selecting = false; selected = emptySet()
+        }
     }
 }

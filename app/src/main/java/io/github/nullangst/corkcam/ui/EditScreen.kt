@@ -51,6 +51,7 @@ import io.github.nullangst.corkcam.CorkCamApp
 import io.github.nullangst.corkcam.core.storage.CropRect
 import io.github.nullangst.corkcam.core.styles.ModuleStack
 import io.github.nullangst.corkcam.jobs.DevelopQueue
+import io.github.nullangst.corkcam.jobs.GalleryActions
 import io.github.nullangst.corkcam.jobs.EditSession
 import io.github.nullangst.corkcam.jobs.RecipeClipboard
 import kotlinx.coroutines.launch
@@ -64,6 +65,7 @@ fun EditScreen(frameName: String, onBack: () -> Unit) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Frame not found") }
         return
     }
+
     val session = remember(frameName) { EditSession(item.file) }
     val recipe by session.recipe.collectAsState()
     val preview by session.preview.collectAsState()
@@ -80,6 +82,8 @@ fun EditScreen(frameName: String, onBack: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var showLook by remember { mutableStateOf(false) }
     var saveStyle by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var version by remember { mutableIntStateOf(0) }
 
@@ -125,6 +129,7 @@ fun EditScreen(frameName: String, onBack: () -> Unit) {
                     DropdownMenuItem(text = { Text("Copy recipe") }, onClick = { RecipeClipboard.recipe = recipe; menu = false; message = "Recipe copied" })
                     DropdownMenuItem(text = { Text("Save as style") }, onClick = { menu = false; saveStyle = true })
                     DropdownMenuItem(text = { Text("Reset to as shot") }, onClick = { menu = false; session.resetToShot(); version++ })
+                    DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; confirmDelete = true })
                 }
             }
         }
@@ -182,6 +187,20 @@ fun EditScreen(frameName: String, onBack: () -> Unit) {
             onPhoneCamera = {},
             onDismiss = { showLook = false },
         )
+    }
+
+    if (confirmDelete) {
+        DeleteFramesDialog(1, onDismiss = { confirmDelete = false }) { withExports ->
+            confirmDelete = false
+            if (!deleting) {
+                deleting = true
+                // No save on the way out: that would write the recipe back next to a deleted DNG.
+                val file = item.file
+                // The app scope, since this screen and its scope go away with onBack.
+                app.scope.launch { GalleryActions.delete(listOf(file), withExports) }
+                onBack()
+            }
+        }
     }
 
     if (saveStyle) {

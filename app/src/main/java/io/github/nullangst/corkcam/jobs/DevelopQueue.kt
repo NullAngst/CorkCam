@@ -23,9 +23,22 @@ import java.io.File
 /** A frame in the gallery: its files, its cached developed thumbnail, and whether it is still queued. */
 data class FrameItem(val file: FrameFile, val thumb: File?, val pending: Boolean)
 
-/** What the queue is doing, for the progress notification and the gallery badge. */
-data class QueueStatus(val developing: Int = 0, val exporting: Int = 0, val current: String = "", val lastError: String? = null) {
+/**
+ * What the queue is doing, for the progress bar in the gallery, the ring on
+ * the camera screen's gallery button and the notification. [batchTotal] and
+ * [batchDone] count jobs since the queue was last idle.
+ */
+data class QueueStatus(
+    val developing: Int = 0,
+    val exporting: Int = 0,
+    val current: String = "",
+    val lastError: String? = null,
+    val batchTotal: Int = 0,
+    val batchDone: Int = 0,
+) {
     val busy: Boolean get() = developing + exporting > 0
+    /** Finished share of the current batch, 0 to 1. */
+    val progress: Float get() = if (batchTotal == 0) 0f else batchDone.toFloat() / batchTotal
 }
 
 /**
@@ -46,6 +59,8 @@ object DevelopQueue {
     private val _status = MutableStateFlow(QueueStatus())
     val status: StateFlow<QueueStatus> = _status
     private var started = false
+    /** Frames with a thumbnail job waiting, so a rescan doesn't queue them twice. */
+    private val queuedThumbs = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     private fun thumbDir(app: CorkCamApp) = File(app.cacheDir, "thumbs").apply { mkdirs() }
 
@@ -62,15 +77,18 @@ object DevelopQueue {
         started = true
         app.scope.launch {
             for (job in jobs) {
+                // Removed before it develops, so a recipe change queued meanwhile runs again.
+                if (job is Job.Thumb) queuedThumbs.remove(job.frame.name)
                 runCatching { process(app, job) }.onFailure { e ->
                     DebugLog.error("queue", "job failed: $job", e)
                     _status.value = _status.value.copy(lastError = e.message)
                 }
                 val s = _status.value
-                _status.value = when (job) {
+                val next = when (job) {
                     is Job.Thumb -> s.copy(developing = (s.developing - 1).coerceAtLeast(0))
                     is Job.Export -> s.copy(exporting = (s.exporting - 1).coerceAtLeast(0))
-                }
+                }.let { it.copy(batchDone = it.batchDone + 1) }
+                _status.value = if (next.busy) next else next.copy(current = "", batchTotal = 0, batchDone = 0)
                 if (!_status.value.busy) app.stopService(Intent(app, DevelopQueueService::class.java))
             }
         }
@@ -91,10 +109,23 @@ object DevelopQueue {
         items.filter { it.thumb == null }.forEach { enqueueThumb(it.file) }
     }
 
+    /**
+     * Queues a thumbnail. A frame the gallery doesn't list yet (a fresh
+     * capture) goes in at the top straight away, marked pending, so it shows
+     * while it develops instead of after the next folder scan.
+     */
     fun enqueueThumb(frame: FrameFile) {
         val app = CorkCamApp.instance
         start(app)
-        _status.value = _status.value.copy(developing = _status.value.developing + 1)
+        val list = _frames.value
+        val fresh = queuedThumbs.add(frame.name)
+        _frames.value = if (list.none { it.file.name == frame.name }) {
+            listOf(FrameItem(frame, thumb = null, pending = true)) + list
+        } else {
+            list.map { if (it.file.name == frame.name) it.copy(pending = true) else it }
+        }
+        if (!fresh) return
+        _status.value = _status.value.let { it.copy(developing = it.developing + 1, batchTotal = it.batchTotal + 1, lastError = null) }
         app.startForegroundService(Intent(app, DevelopQueueService::class.java))
         jobs.trySend(Job.Thumb(frame))
     }
@@ -102,9 +133,14 @@ object DevelopQueue {
     fun enqueueExport(frame: FrameFile) {
         val app = CorkCamApp.instance
         start(app)
-        _status.value = _status.value.copy(exporting = _status.value.exporting + 1)
+        _status.value = _status.value.let { it.copy(exporting = it.exporting + 1, batchTotal = it.batchTotal + 1, lastError = null) }
         app.startForegroundService(Intent(app, DevelopQueueService::class.java))
         jobs.trySend(Job.Export(frame))
+    }
+
+    /** Takes deleted frames off the list right away, before the folder rescan. */
+    fun forget(names: Set<String>) {
+        _frames.value = _frames.value.filter { it.file.name !in names }
     }
 
     private suspend fun process(app: CorkCamApp, job: Job) {
@@ -112,6 +148,8 @@ object DevelopQueue {
         when (job) {
             is Job.Thumb -> {
                 _status.value = _status.value.copy(current = "Developing ${job.frame.name}")
+                // Deleted while it waited in the queue.
+                if (_frames.value.none { it.file.name == job.frame.name }) return
                 val recipe = withContext(Dispatchers.IO) { folder.readRecipe(job.frame) } ?: Recipe()
                 val bmp = DevelopRunner.bitmap(job.frame.dng, recipe, DevelopOptions(longEdge = Constants.THUMB_LONG_EDGE * 2))
                 val file = thumbFor(app, job.frame.name, RecipeSchema.toJson(recipe).hashCode())

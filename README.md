@@ -8,9 +8,10 @@ It is built for the Pixel 11 Pro XL. Other Android 14+ phones with Camera2 RAW s
 
 - Shoots RAW (DNG) with the phone's rear cameras. Auto by default; shutter priority, aperture priority and manual when you want them.
 - Emulates four layers you can mix: camera body, lens, film color, grain. Four presets: Full, No lens, Film only, Grain only.
-- Develops frames in the background while you keep shooting. Nothing is baked in: every frame is a DNG plus a recipe file, and edit mode only changes the recipe.
-- Edit mode has a Basic panel (white balance, exposure, levels, lens correction, LUT, grain, crop) and an Advanced panel for the Darktable modules.
-- Exports PNG, JPG or both into their own folders. Nothing goes to the camera roll.
+- Develops frames in the background while you keep shooting. New shots show up in the gallery right away with a spinner and fill in when done, the gallery shows a progress bar, and the gallery button on the camera screen shows how many are still processing. Nothing is baked in: every frame is a DNG plus a recipe file, and edit mode only changes the recipe.
+- Edit mode has a Basic panel (white balance, exposure, levels, lens correction, LUT, grain, crop) and an Advanced panel for the Darktable modules. Tap a slider's value to reset it, long-press the value to type an exact number.
+- Exports PNG, JPG or both into their own folders, named after the frame (`IMG_20261215_223321_616` exports as `CorkCam_20261215_223321_616.png`). Nothing goes to the camera roll.
+- Delete from the gallery (trash icon or Select) or from the editor's menu. The RAW always goes; tick the box to delete its PNG and JPG exports too.
 - No network access, no accounts, no analytics. The only permission it asks for is the camera.
 
 ## Prerequisites
@@ -51,6 +52,12 @@ Adding another film stock: put a style named `film|<Stock>` in your profile fold
 ## Camera profiles
 
 Bodies are `*.body.json` and lenses are `*.lens.json`, loaded from the camera profiles folder. The bundled ones are in `app/src/main/assets/profiles/`, so copy one of those as a starting point. A lens's `focal_mm` decides which phone camera frames it and how much is cropped, so a 28mm or a 135mm works without an app update.
+
+## Tight lenses and RAW resolution
+
+A 50mm lens on a 24mm phone camera keeps about the middle quarter of the sensor. The app asks the camera to do that crop in the sensor at full pixel density (cropped RAW), then tries full-resolution RAW, then falls back to cropping the normal binned RAW, which shows a low-resolution warning.
+
+Some phones list cropped RAW but hand back the full view anyway. The Pixel 11 Pro XL does this, and it doesn't advertise the full-resolution sensor mode to other apps either, so 50mm frames come out around 2.6 MP. The app notices after the first shot, says so, and shows the warning for the rest of the session. For full resolution on those phones, use No lens or Film only, which keep the whole 12 MP frame.
 
 ## Debug
 

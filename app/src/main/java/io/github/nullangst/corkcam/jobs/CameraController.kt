@@ -117,7 +117,19 @@ class CameraController(private val app: CorkCamApp = CorkCamApp.instance) {
         val s = session ?: return Result.failure(IllegalStateException("camera not ready"))
         _status.value = _status.value.copy(shooting = true, message = null)
         val result = runCatching { CaptureJob.shoot(s, shot, app) }
-        result.onSuccess { _status.value = _status.value.copy(shooting = false, lastExposure = it.exposure) }
+        result.onSuccess { o ->
+            _status.value = _status.value.copy(shooting = false, lastExposure = o.exposure)
+            if (o.sensorIgnoredCrop) {
+                // The frame is fine (it crops when developing), but the camera won't crop
+                // in the sensor, so stop claiming it does and show the low-resolution warning.
+                failedPaths += RawPath.CROPPED
+                lock.withLock {
+                    surface?.let { surf -> runCatching { s.open(surf, pathFor(s.cameras, shot.framedFocalMm)) } }
+                }
+                publish(s.cameras, shot.framedFocalMm, s.path)
+                _status.value = _status.value.copy(message = "This phone's camera won't crop RAW in the sensor, so tighter lenses are cropped from the full frame at lower resolution.")
+            }
+        }
         result.onFailure { e ->
             DebugLog.error("capture", "shot failed on path ${s.path.label}", e)
             val path = s.path

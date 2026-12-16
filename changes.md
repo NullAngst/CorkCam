@@ -1,5 +1,19 @@
 # Changes
 
+2026.12.16 - UX overhaul and bug fixes
+
+* New shots show in the gallery right away, with a spinner until they develop, instead of after leaving and reopening the app
+* Progress bar in the gallery (what it is on, N of M), a ring and count on the camera screen's gallery button, and progress in the notification
+* Delete from the gallery or the editor, with a choice to also delete the frame's PNG and JPG exports
+* Tap a slider's value to reset it, long-press it to type an exact value
+* Fixed a faint ring in photos taken with the lens layer on: corner softness switched on at a set radius instead of growing from the center
+* Exports are named after the frame, so two shots in the same second no longer overwrite each other's export
+* When a phone lists cropped RAW but returns the full view (Pixel 11 Pro XL does), the app says so and shows the low-resolution warning instead of claiming a sensor crop
+* Leaving the editor without changes no longer re-develops the thumbnail
+* Thumbnails are no longer queued twice when the folder is rescanned mid-develop
+
+Reasons for changes: testing on a Pixel 11 Pro XL and a Pixel 10a. There was no sign a shot was processing, no way to delete exports with their frame, and sliders had no quick reset. The ring sat about 640 px from center in every lens-mode photo, exactly where the softness blur's on/off threshold landed. The debug logs showed the Pixel returning a full-view RAW for cropped RAW requests.
+
 2026.12.15 - Build tooling update
 
 * Android Gradle Plugin 8.12.0 to 9.5.3, to match the Gradle 9.9.4 wrapper

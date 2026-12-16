@@ -137,7 +137,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             PanelTitle("Capture")
             Toggle("Multi-frame stack for low light", s.stackEnabled) { v -> update { it.copy(stackEnabled = v) } }
             if (s.stackEnabled) {
-                SliderRow("Frames", s.stackFrames.toFloat(), Constants.STACK_MIN_FRAMES.toFloat()..Constants.STACK_MAX_FRAMES.toFloat(), { v -> update { it.copy(stackFrames = v.toInt()) } }) { "${it.toInt()}" }
+                SliderRow("Frames", s.stackFrames.toFloat(), Constants.STACK_MIN_FRAMES.toFloat()..Constants.STACK_MAX_FRAMES.toFloat(), { v -> update { it.copy(stackFrames = v.toInt()) } }, default = Constants.STACK_DEFAULT_FRAMES.toFloat()) { "${it.toInt()}" }
             }
             Toggle("Film look in the viewfinder", s.livePreviewLook) { v -> update { it.copy(livePreviewLook = v) } }
 
@@ -155,7 +155,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             if (s.exportPng) Toggle("16-bit PNG", s.pngSixteenBit) { v -> update { it.copy(pngSixteenBit = v) } }
             Toggle("JPG (to JPG-Export)", s.exportJpg) { v -> update { it.copy(exportJpg = v || !it.exportPng) } }
             if (s.exportJpg) {
-                SliderRow("JPG quality", s.jpgQuality.toFloat(), 80f..100f, { v -> update { it.copy(jpgQuality = v.toInt()) } }) { "${it.toInt()}" }
+                SliderRow("JPG quality", s.jpgQuality.toFloat(), 80f..100f, { v -> update { it.copy(jpgQuality = v.toInt()) } }, default = Constants.JPG_DEFAULT_QUALITY.toFloat()) { "${it.toInt()}" }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutputSpace.entries.forEach { o ->

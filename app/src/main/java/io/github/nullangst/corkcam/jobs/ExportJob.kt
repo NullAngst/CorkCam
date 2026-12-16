@@ -4,22 +4,19 @@ import android.graphics.Bitmap
 import android.graphics.ColorSpace
 import io.github.nullangst.corkcam.BuildConfig
 import io.github.nullangst.corkcam.CorkCamApp
-import io.github.nullangst.corkcam.core.Constants
 import io.github.nullangst.corkcam.core.debug.DebugLog
 import io.github.nullangst.corkcam.core.emulation.GrainPin
 import io.github.nullangst.corkcam.core.pipeline.steps.OutputEncode
 import io.github.nullangst.corkcam.core.pipeline.steps.OutputSpace
 import io.github.nullangst.corkcam.core.storage.ExifBuilder
 import io.github.nullangst.corkcam.core.storage.ExportMetadata
+import io.github.nullangst.corkcam.core.storage.ExportNames
 import io.github.nullangst.corkcam.core.storage.FrameFile
 import io.github.nullangst.corkcam.core.storage.JpgExport
 import io.github.nullangst.corkcam.core.storage.PngExport
 import io.github.nullangst.corkcam.core.storage.Recipe
 import io.github.nullangst.corkcam.core.storage.StorageFolder
 import io.github.nullangst.corkcam.core.storage.XmpBuilder
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /** Exports one frame as PNG, JPG or both, each into its own folder. */
 object ExportJob {
@@ -30,7 +27,7 @@ object ExportJob {
         val dng = DevelopRunner.loadDng(frame.dng, app)
         val profiles = app.cameraProfiles.value
         val time = recipe.capture.timestamp.takeIf { it > 0 } ?: frame.lastModified
-        val base = Constants.EXPORT_FILE_PREFIX + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(time))
+        val base = ExportNames.base(frame.name)
         val meta = ExportMetadata(
             make = dng.make.ifBlank { "Google" },
             model = dng.model,

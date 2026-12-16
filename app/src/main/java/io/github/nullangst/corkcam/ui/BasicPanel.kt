@@ -13,7 +13,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,17 +31,8 @@ import io.github.nullangst.corkcam.core.storage.Recipe
 import io.github.nullangst.corkcam.core.storage.WbPreset
 import io.github.nullangst.corkcam.core.styles.decoders.LutColorSpace
 
-/** A labelled slider showing its value. [display] scales the stored value for the label. */
-@Composable
-fun SliderRow(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit, format: (Float) -> String = { "%.2f".format(it) }) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            Text(format(value), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        }
-        Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = onChange, valueRange = range)
-    }
-}
+/** Recipe defaults, what tapping a slider value resets to. */
+private val D = Recipe()
 
 @Composable
 fun PanelTitle(text: String) {
@@ -72,16 +62,16 @@ fun BasicPanel(
                 }, label = { Text(p.label) })
             }
         }
-        SliderRow("Temperature", recipe.wbKelvin, 2000f..12000f, { v -> onChange { it.copy(wbPreset = WbPreset.CUSTOM, wbKelvin = v) } }) { "${it.toInt()} K" }
-        SliderRow("Tint", recipe.wbTint, -60f..60f, { v -> onChange { it.copy(wbPreset = WbPreset.CUSTOM, wbTint = v) } }) { "%+.0f".format(it) }
+        SliderRow("Temperature", recipe.wbKelvin, 2000f..12000f, { v -> onChange { it.copy(wbPreset = WbPreset.CUSTOM, wbKelvin = v) } }, onReset = { onChange { it.copy(wbPreset = D.wbPreset, wbKelvin = D.wbKelvin, wbTint = D.wbTint) } }) { "${it.toInt()} K" }
+        SliderRow("Tint", recipe.wbTint, -60f..60f, { v -> onChange { it.copy(wbPreset = WbPreset.CUSTOM, wbTint = v) } }, default = D.wbTint) { "%+.0f".format(it) }
 
         PanelTitle("Exposure")
-        SliderRow("Exposure", recipe.exposureEv, -3f..3f, { v -> onChange { it.copy(exposureEv = v) } }) { "%+.2f EV".format(it) }
+        SliderRow("Exposure", recipe.exposureEv, -3f..3f, { v -> onChange { it.copy(exposureEv = v) } }, default = D.exposureEv) { "%+.2f EV".format(it) }
 
         PanelTitle("Levels")
-        SliderRow("Black point", recipe.levelsBlack, 0f..0.2f, { v -> onChange { it.copy(levelsBlack = v) } }) { "%.1f%%".format(it * 100) }
-        SliderRow("Grey point", recipe.levelsGrey, 0.2f..0.8f, { v -> onChange { it.copy(levelsGrey = v) } }) { "%.1f%%".format(it * 100) }
-        SliderRow("White point", recipe.levelsWhite, 0.5f..2f, { v -> onChange { it.copy(levelsWhite = v) } }) { "%.1f%%".format(it * 100) }
+        SliderRow("Black point", recipe.levelsBlack, 0f..0.2f, { v -> onChange { it.copy(levelsBlack = v) } }, default = D.levelsBlack, displayScale = 100f) { "%.1f%%".format(it * 100) }
+        SliderRow("Grey point", recipe.levelsGrey, 0.2f..0.8f, { v -> onChange { it.copy(levelsGrey = v) } }, default = D.levelsGrey, displayScale = 100f) { "%.1f%%".format(it * 100) }
+        SliderRow("White point", recipe.levelsWhite, 0.5f..2f, { v -> onChange { it.copy(levelsWhite = v) } }, default = D.levelsWhite, displayScale = 100f) { "%.1f%%".format(it * 100) }
 
         PanelTitle("Lens correction")
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -89,7 +79,7 @@ fun BasicPanel(
             Switch(checked = recipe.lensCorrection, onCheckedChange = { c -> onChange { it.copy(lensCorrection = c) } })
         }
         if (lens != null && recipe.mode.lens) {
-            SliderRow("Simulated aperture", recipe.simulatedAperture, lens.apertureMax.toFloat()..lens.apertureMin.toFloat(), { v -> onChange { it.copy(simulatedAperture = v) } }) { "f/%.1f".format(it) }
+            SliderRow("Simulated aperture", recipe.simulatedAperture, lens.apertureMax.toFloat()..lens.apertureMin.toFloat(), { v -> onChange { it.copy(simulatedAperture = v) } }, default = lens.apertureMax.toFloat()) { "f/%.1f".format(it) }
         }
 
         PanelTitle("LUT")
@@ -102,7 +92,7 @@ fun BasicPanel(
                     FilterChip(selected = recipe.grainPin == p, onClick = { onChange { it.copy(grainPin = p) } }, label = { Text(p.label) })
                 }
             }
-            SliderRow("Amount", recipe.grainAmount, 0f..2f, { v -> onChange { it.copy(grainAmount = v) } }) { "%.0f%%".format(it * 100) }
+            SliderRow("Amount", recipe.grainAmount, 0f..2f, { v -> onChange { it.copy(grainAmount = v) } }, default = D.grainAmount, displayScale = 100f) { "%.0f%%".format(it * 100) }
         }
 
         PanelTitle("Crop")
@@ -125,7 +115,7 @@ private fun LutPicker(recipe: Recipe, luts: List<FolderFile>, onChange: ((Recipe
         }
     }
     if (recipe.lutPath.isNotBlank()) {
-        SliderRow("Strength", recipe.lutStrength, 0f..1f, { v -> onChange { it.copy(lutStrength = v) } }) { "%.0f%%".format(it * 100) }
+        SliderRow("Strength", recipe.lutStrength, 0f..1f, { v -> onChange { it.copy(lutStrength = v) } }, default = D.lutStrength, displayScale = 100f) { "%.0f%%".format(it * 100) }
         var spaceOpen by remember { mutableStateOf(false) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("LUT color space", modifier = Modifier.weight(1f))
@@ -160,13 +150,13 @@ private fun CropControls(recipe: Recipe, onChange: ((Recipe) -> Recipe) -> Unit)
         Text("Keep aspect ratio", modifier = Modifier.weight(1f))
         Switch(checked = recipe.cropLocked, onCheckedChange = { l -> onChange { it.copy(cropLocked = l, crop = if (l) crop(zoom, cx, cy) else it.crop) } })
     }
-    SliderRow("Crop", zoom, 1f..3f, { z -> onChange { it.copy(crop = crop(z, cx, cy, if (it.cropLocked) 1f / z else it.crop.height)) } }) { "%.2fx".format(it) }
-    SliderRow("Horizontal", cx, 0f..1f, { x -> onChange { it.copy(crop = crop(zoom, x, cy, it.crop.height)) } }) { "%.0f%%".format(it * 100) }
-    SliderRow("Vertical", cy, 0f..1f, { y -> onChange { it.copy(crop = crop(zoom, cx, y, it.crop.height)) } }) { "%.0f%%".format(it * 100) }
+    SliderRow("Crop", zoom, 1f..3f, { z -> onChange { it.copy(crop = crop(z, cx, cy, if (it.cropLocked) 1f / z else it.crop.height)) } }, default = 1f) { "%.2fx".format(it) }
+    SliderRow("Horizontal", cx, 0f..1f, { x -> onChange { it.copy(crop = crop(zoom, x, cy, it.crop.height)) } }, default = 0.5f, displayScale = 100f) { "%.0f%%".format(it * 100) }
+    SliderRow("Vertical", cy, 0f..1f, { y -> onChange { it.copy(crop = crop(zoom, cx, y, it.crop.height)) } }, default = 0.5f, displayScale = 100f) { "%.0f%%".format(it * 100) }
     if (!recipe.cropLocked) {
-        SliderRow("Height", c.height, 0.2f..1f, { h -> onChange { it.copy(crop = crop(zoom, cx, cy, h)) } }) { "%.0f%%".format(it * 100) }
+        SliderRow("Height", c.height, 0.2f..1f, { h -> onChange { it.copy(crop = crop(zoom, cx, cy, h)) } }, default = 1f / zoom, displayScale = 100f) { "%.0f%%".format(it * 100) }
     }
-    SliderRow("Straighten", recipe.rotationDeg, -10f..10f, { v -> onChange { it.copy(rotationDeg = v) } }) { "%+.1f°".format(it) }
+    SliderRow("Straighten", recipe.rotationDeg, -10f..10f, { v -> onChange { it.copy(rotationDeg = v) } }, default = D.rotationDeg) { "%+.1f°".format(it) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         OutlinedButton(onClick = { onChange { it.copy(crop = CropRect(), rotationDeg = 0f) } }, modifier = Modifier.width(140.dp)) { Text("Reset crop") }
     }
