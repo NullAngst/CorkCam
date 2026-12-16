@@ -1,0 +1,154 @@
+package io.github.nullangst.corkcam.jobs
+
+import android.hardware.camera2.CaptureResult
+import androidx.exifinterface.media.ExifInterface
+import io.github.nullangst.corkcam.CorkCamApp
+import io.github.nullangst.corkcam.core.Constants
+import io.github.nullangst.corkcam.core.camera.CameraSession
+import io.github.nullangst.corkcam.core.camera.CameraUnit
+import io.github.nullangst.corkcam.core.camera.DngWriter
+import io.github.nullangst.corkcam.core.camera.RawPath
+import io.github.nullangst.corkcam.core.camera.StackMerge
+import io.github.nullangst.corkcam.core.debug.DebugLog
+import io.github.nullangst.corkcam.core.emulation.AutoExposure
+import io.github.nullangst.corkcam.core.emulation.BodyProfile
+import io.github.nullangst.corkcam.core.emulation.EmulationMode
+import io.github.nullangst.corkcam.core.emulation.ExposureMode
+import io.github.nullangst.corkcam.core.emulation.ExposureSolver
+import io.github.nullangst.corkcam.core.emulation.LensProfile
+import io.github.nullangst.corkcam.core.emulation.SolvedExposure
+import io.github.nullangst.corkcam.core.storage.CaptureInfo
+import io.github.nullangst.corkcam.core.storage.FrameFile
+import io.github.nullangst.corkcam.core.storage.Recipe
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** The camera screen's settings at the moment the shutter is pressed. */
+class ShotSettings(
+    val mode: EmulationMode,
+    val exposureMode: ExposureMode,
+    val body: BodyProfile?,
+    val lens: LensProfile?,
+    val filmStyle: String,
+    val grainStyle: String,
+    val boxIso: Int,
+    /** Shutter priority and manual: chosen seconds. */
+    val seconds: Double,
+    /** Manual: chosen ISO. Aperture priority: unused. */
+    val iso: Int,
+    /** Aperture priority: chosen simulated f-stop. */
+    val fStop: Double,
+    val compEv: Double,
+    val stackFrames: Int,
+    /** Device rotation in degrees clockwise from portrait, from the orientation listener. */
+    val deviceRotation: Int,
+    /** Equivalent focal length being framed (the lens profile, or the chosen phone camera). */
+    val framedFocalMm: Double,
+)
+
+/**
+ * The shutter: solve the exposure for the mode, capture, write the DNG and its
+ * recipe into RAW, and queue the frame for developing.
+ */
+object CaptureJob {
+
+    class Outcome(val frame: FrameFile, val exposure: SolvedExposure, val path: RawPath)
+
+    fun solve(session: CameraSession, s: ShotSettings): SolvedExposure {
+        val meter = session.meter.value
+        val unit = session.cameras.unit(meter.activePhysicalId)
+        val n = unit.aperture.toDouble()
+        val limits = unit.limits
+        return when (s.exposureMode) {
+            ExposureMode.AUTO -> AutoExposure.solve(meter.ev100, n, s.boxIso, s.framedFocalMm, limits, s.body, s.lens, s.compEv)
+            ExposureMode.SHUTTER_PRIORITY -> ExposureSolver.shutterPriority(meter.ev100, n, s.seconds, s.boxIso, limits, s.lens, s.compEv)
+            ExposureMode.APERTURE_PRIORITY -> ExposureSolver.aperturePriority(meter.ev100, n, s.fStop, s.boxIso, limits, s.body, s.lens, s.compEv)
+            ExposureMode.MANUAL -> ExposureSolver.manual(meter.ev100, n, s.seconds, s.iso, s.boxIso, limits, s.lens)
+        }
+    }
+
+    suspend fun shoot(session: CameraSession, s: ShotSettings, app: CorkCamApp = CorkCamApp.instance): Outcome {
+        val folder = DevelopQueue.storage(app) ?: error("Pick a storage folder in Settings first")
+        val exposure = solve(session, s)
+        val meter = session.meter.value
+        val frames = if (s.stackFrames > 1) s.stackFrames.coerceIn(Constants.STACK_MIN_FRAMES, Constants.STACK_MAX_FRAMES) else 1
+        val raw = session.capture((exposure.seconds * 1e9).toLong(), exposure.iso, frames)
+        val start = System.currentTimeMillis()
+        try {
+            val name = Constants.RAW_FILE_PREFIX + SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+            val orientation = exifOrientation(raw.unit, s.deviceRotation)
+            val uri = withContext(Dispatchers.IO) { folder.createDng(name) }
+            withContext(Dispatchers.IO) {
+                app.contentResolver.openOutputStream(uri)!!.buffered(1 shl 20).use { out ->
+                    if (raw.images.size > 1) {
+                        val img = raw.images.first()
+                        val samples = raw.images.map { DngWriter.samplesOf(it) }
+                        val black = raw.result.get(CaptureResult.SENSOR_DYNAMIC_BLACK_LEVEL)?.average()?.toFloat() ?: 64f
+                        val white = raw.result.get(CaptureResult.SENSOR_DYNAMIC_WHITE_LEVEL)?.toFloat() ?: 1023f
+                        val merged = StackMerge.merge(samples.map { it.first }, img.width, img.height, samples.first().second, black, white)
+                        DngWriter.writeMerged(raw, merged, img.width, img.height, orientation, out)
+                    } else {
+                        DngWriter.write(raw, orientation, out)
+                    }
+                }
+            }
+
+            // How much of the captured view the frame keeps: the in-sensor crop for cropped RAW.
+            val crop = DngWriter.rawCropRegion(raw)
+            val dngEq = if (raw.path == RawPath.CROPPED && crop != null && crop.width() > 0) {
+                raw.unit.equivalentFocalMm * raw.unit.activeArray.width() / crop.width().toFloat()
+            } else raw.unit.equivalentFocalMm
+
+            val recipe = Recipe(
+                mode = s.mode,
+                bodyId = s.body?.id ?: Constants.BUNDLED_BODY_ID,
+                lensId = s.lens?.id ?: Constants.BUNDLED_LENS_ID,
+                filmStyle = s.filmStyle,
+                grainStyle = s.grainStyle,
+                grainOffsetEv = exposure.grainOffsetEv.toFloat(),
+                simulatedAperture = exposure.simulatedAperture.toFloat(),
+                capture = CaptureInfo(
+                    cameraId = session.cameras.logicalId,
+                    physicalCameraId = raw.unit.id,
+                    rawPath = raw.path.label,
+                    dngEquivalentFocalMm = dngEq,
+                    phoneAperture = raw.unit.aperture,
+                    exposureSeconds = (raw.result.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: 0L) / 1e9,
+                    iso = raw.result.get(CaptureResult.SENSOR_SENSITIVITY) ?: exposure.iso,
+                    ev100 = meter.ev100,
+                    timestamp = System.currentTimeMillis(),
+                    stackFrames = raw.images.size,
+                ),
+            )
+            withContext(Dispatchers.IO) { folder.writeRecipe(name, recipe) }
+            val sensorTs = raw.result.get(CaptureResult.SENSOR_TIMESTAMP) ?: 0L
+            app.sensorLogger.logCapture(name, sensorTs)
+            DebugLog.log(
+                "capture",
+                "$name path=${raw.path.label} physical=${raw.unit.id} frames=${raw.images.size} " +
+                    "t=${exposure.seconds}s iso=${exposure.iso} meter=${"%+.2f".format(exposure.meterOffsetEv)}EV " +
+                    "grain=${"%+.2f".format(exposure.grainOffsetEv)}EV f/${"%.1f".format(exposure.simulatedAperture)} " +
+                    "dng_eq=${dngEq}mm write=${System.currentTimeMillis() - start}ms",
+            )
+            val frame = FrameFile(name, uri, null, System.currentTimeMillis())
+            DevelopQueue.enqueueThumb(frame)
+            return Outcome(frame, exposure, raw.path)
+        } finally {
+            raw.close()
+        }
+    }
+
+    /** EXIF orientation from the sensor's mounting and how the phone is held. */
+    fun exifOrientation(unit: CameraUnit, deviceRotation: Int): Int {
+        val sensor = unit.chars.get(android.hardware.camera2.CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+        return when ((sensor + deviceRotation + 360) % 360) {
+            90 -> ExifInterface.ORIENTATION_ROTATE_90
+            180 -> ExifInterface.ORIENTATION_ROTATE_180
+            270 -> ExifInterface.ORIENTATION_ROTATE_270
+            else -> ExifInterface.ORIENTATION_NORMAL
+        }
+    }
+}

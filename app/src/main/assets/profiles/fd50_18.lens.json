@@ -1,0 +1,11 @@
+{
+  "id": "canon-fd-50-1.8-sc",
+  "name": "Canon FD 50mm f/1.8 S.C.",
+  "focal_mm": 50,
+  "aperture_range": [1.8, 16],
+  "vignetting": [[1.8, 1.5], [2.8, 0.8], [4, 0.35], [5.6, 0.1], [8, 0.0]],
+  "softness": [[1.8, 0.6], [2.8, 0.3], [4, 0.1], [5.6, 0.0]],
+  "lateral_color": { "red": 1.0004, "blue": 0.9996 },
+  "distortion": -0.01,
+  "flare": 0.15
+}
