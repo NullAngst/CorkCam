@@ -1,5 +1,11 @@
 # Changes
 
+2026.12.16 - Bug fix
+
+* Debug log: motion around a shot is logged before the DNG is written, so 50 MP shots (a few seconds to write) no longer show zero gyro and accelerometer readings
+
+Reasons for changes: the 50 MP debug log showed "max gyro 0.000" because the sensor buffer had moved past the shot by the time the remosaic finished.
+
 2026.12.16 - Bug fixes
 
 * Fixed a crash when a develop finished before Android had started the background service: the service now stops itself once the queue is idle
