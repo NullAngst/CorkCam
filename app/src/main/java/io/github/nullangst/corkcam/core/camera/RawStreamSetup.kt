@@ -19,10 +19,17 @@ enum class RawPath(val label: String) {
  */
 object RawStreamSetup {
 
-    fun choose(cameras: RearCameras, cropRatio: Double, unit: CameraUnit, failed: Set<RawPath>): RawPath {
+    /**
+     * [experimentalMaxRes] tries full-resolution RAW on phones that list a
+     * full-resolution RAW size without claiming the ultra-high-resolution
+     * capability. Full resolution only helps on the main camera, since it
+     * captures at zoom 1.0 and crops when developing.
+     */
+    fun choose(cameras: RearCameras, cropRatio: Double, unit: CameraUnit, failed: Set<RawPath>, experimentalMaxRes: Boolean = false): RawPath {
         if (cropRatio < 1.05) return RawPath.STANDARD
         if (cameras.croppedRaw && RawPath.CROPPED !in failed) return RawPath.CROPPED
-        if (unit.ultraHighRes && cameras.maxResRawSize != null && RawPath.MAX_RES !in failed) return RawPath.MAX_RES
+        val maxResOk = unit.ultraHighRes || (experimentalMaxRes && unit.id == cameras.main.id)
+        if (maxResOk && cameras.maxResRawSize != null && RawPath.MAX_RES !in failed) return RawPath.MAX_RES
         return RawPath.BINNED_CROP
     }
 

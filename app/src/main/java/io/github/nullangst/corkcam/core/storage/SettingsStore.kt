@@ -33,6 +33,8 @@ data class AppSettings(
     val stackFrames: Int = Constants.STACK_DEFAULT_FRAMES,
     /** Auto stacks frames on its own once it has to push ISO in low light. */
     val autoStack: Boolean = true,
+    /** Try 50 MP RAW for tight lenses on phones that don't officially offer it to other apps. */
+    val experimentalFullRes: Boolean = true,
     val livePreviewLook: Boolean = true,
     val showHistogram: Boolean = true,
     val showZebras: Boolean = false,
@@ -85,6 +87,7 @@ class SettingsStore(context: Context) {
             stackEnabled = prefs.getBoolean("stack_enabled", d.stackEnabled),
             stackFrames = prefs.getInt("stack_frames", d.stackFrames),
             autoStack = prefs.getBoolean("auto_stack", d.autoStack),
+            experimentalFullRes = prefs.getBoolean("experimental_full_res", d.experimentalFullRes),
             livePreviewLook = prefs.getBoolean("live_preview_look", d.livePreviewLook),
             showHistogram = prefs.getBoolean("show_histogram", d.showHistogram),
             showZebras = prefs.getBoolean("show_zebras", d.showZebras),
@@ -122,6 +125,7 @@ class SettingsStore(context: Context) {
             .putBoolean("stack_enabled", s.stackEnabled)
             .putInt("stack_frames", s.stackFrames)
             .putBoolean("auto_stack", s.autoStack)
+            .putBoolean("experimental_full_res", s.experimentalFullRes)
             .putBoolean("live_preview_look", s.livePreviewLook)
             .putBoolean("show_histogram", s.showHistogram)
             .putBoolean("show_zebras", s.showZebras)

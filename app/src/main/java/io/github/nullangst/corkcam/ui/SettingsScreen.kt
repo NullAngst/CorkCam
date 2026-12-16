@@ -141,6 +141,17 @@ fun SettingsScreen(onBack: () -> Unit) {
                 SliderRow("Frames", s.stackFrames.toFloat(), Constants.STACK_MIN_FRAMES.toFloat()..Constants.STACK_MAX_FRAMES.toFloat(), { v -> update { it.copy(stackFrames = v.toInt()) } }, default = Constants.STACK_DEFAULT_FRAMES.toFloat()) { "${it.toInt()}" }
             }
             Toggle("Film look in the viewfinder", s.livePreviewLook) { v -> update { it.copy(livePreviewLook = v) } }
+            Toggle("Experimental: 50 MP RAW for tight lenses", s.experimentalFullRes) { v ->
+                // Turning it on again retries any RAW mode that failed on this phone.
+                if (v) io.github.nullangst.corkcam.core.camera.RawPathMemory(io.github.nullangst.corkcam.CorkCamApp.instance).forget()
+                update { it.copy(experimentalFullRes = v) }
+            }
+            Text(
+                "For lenses longer than the phone camera (like the 50mm), shoots the main camera's full-resolution RAW and crops it, " +
+                    "instead of cropping the normal 12 MP RAW. Not every phone allows it; if it fails, CorkCam falls back on its own. " +
+                    "No stacking at full resolution. DNGs are about 100 MB each.",
+                style = MaterialTheme.typography.bodySmall,
+            )
 
             PanelTitle("Viewfinder")
             Toggle("Histogram", s.showHistogram) { v -> update { it.copy(showHistogram = v) } }

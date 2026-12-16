@@ -95,8 +95,11 @@ class CameraSession(private val manager: CameraManager, val cameras: RearCameras
     private suspend fun configure(dev: CameraDevice, preview: Surface, rawPath: RawPath) {
         session?.close()
         rawReader?.close()
-        val size = if (rawPath == RawPath.MAX_RES) cameras.maxResRawSize ?: cameras.rawSize else cameras.rawSize
-        val reader = ImageReader.newInstance(size.width, size.height, ImageFormat.RAW_SENSOR, MAX_IMAGES)
+        val maxRes = rawPath == RawPath.MAX_RES && cameras.maxResRawSize != null
+        val size = if (maxRes) cameras.maxResRawSize!! else cameras.rawSize
+        val format = if (maxRes) cameras.maxResRawFormat else ImageFormat.RAW_SENSOR
+        // Full-resolution frames are big (about 60 MB each at 50 MP), so only a couple are held.
+        val reader = ImageReader.newInstance(size.width, size.height, format, if (maxRes) MAX_IMAGES_FULL_RES else MAX_IMAGES)
         rawReader = reader
 
         val previewOut = OutputConfiguration(preview)
@@ -121,7 +124,7 @@ class CameraSession(private val manager: CameraManager, val cameras: RearCameras
             dev.createCaptureSession(config)
         }
         session = s
-        DebugLog.log("camera", "session configured: path=${rawPath.label} raw=${size.width}x${size.height}")
+        DebugLog.log("camera", "session configured: path=${rawPath.label} raw=${size.width}x${size.height} format=$format")
         startPreview()
     }
 
@@ -196,12 +199,17 @@ class CameraSession(private val manager: CameraManager, val cameras: RearCameras
         } else {
             ManualControls.applyStill(b, previewSettings, exposureNs, iso, cameras.main.activeArray)
         }
-        if (path == RawPath.MAX_RES) b.set(CaptureRequest.SENSOR_PIXEL_MODE, CameraMetadata.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION)
+        if (path == RawPath.MAX_RES) {
+            b.set(CaptureRequest.SENSOR_PIXEL_MODE, CameraMetadata.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION)
+            // Whole sensor on the main camera; the lens crop happens when developing.
+            b.set(CaptureRequest.CONTROL_ZOOM_RATIO, 1f)
+        }
         b.set(CaptureRequest.NOISE_REDUCTION_MODE, CameraMetadata.NOISE_REDUCTION_MODE_OFF)
         val request = b.build()
         CameraDump.request("still", request)
 
-        val n = frames.coerceIn(1, MAX_IMAGES - 1)
+        // No stacking at full resolution: several 50 MP frames don't fit in memory.
+        val n = if (path == RawPath.MAX_RES) 1 else frames.coerceIn(1, MAX_IMAGES - 1)
         val images = mutableListOf<Image>()
         val gotImages = CompletableDeferred<Unit>()
         val gotResult = CompletableDeferred<TotalCaptureResult>()
@@ -268,5 +276,6 @@ class CameraSession(private val manager: CameraManager, val cameras: RearCameras
 
     companion object {
         const val MAX_IMAGES = 10
+        const val MAX_IMAGES_FULL_RES = 2
     }
 }
