@@ -40,6 +40,7 @@ class DngRetargetTest {
             E(256, 4, 1, longs(order, w)), E(257, 4, 1, longs(order, h)),
             E(258, 3, 1, shorts(order, 16)), E(273, 4, 1, longs(order, 0)),
             E(278, 4, 1, longs(order, h)), E(279, 4, 1, longs(order, w * h * 2)),
+            E(33422, 1, 4, byteArrayOf(1, 0, 2, 1)),
             E(34665, 4, 1, longs(order, 0)),
             E(50719, 4, 2, longs(order, 0, 0)), E(50720, 4, 2, longs(order, w, h)),
             E(50829, 3, 4, shorts(order, 0, 0, h, w)),
@@ -49,7 +50,7 @@ class DngRetargetTest {
         val exifAt = 8 + size(ifd0)
         val imageAt = exifAt + size(exifEntries)
         ifd0[3] = E(273, 4, 1, longs(order, imageAt))
-        ifd0[6] = E(34665, 4, 1, longs(order, exifAt))
+        ifd0[7] = E(34665, 4, 1, longs(order, exifAt))
         val buf = ByteBuffer.allocate(imageAt + w * h * 2).order(order)
         buf.put(if (order == ByteOrder.LITTLE_ENDIAN) byteArrayOf(0x49, 0x49) else byteArrayOf(0x4D, 0x4D)).putShort(42).putInt(8)
         fun put(es: List<E>, at: Int) {
@@ -111,6 +112,32 @@ class DngRetargetTest {
         val exif = r.long(ifd, 34665)
         assertEquals(8, r.long(exif, 40962))
         assertEquals(4, r.long(exif, 40963))
+    }
+
+    @Test
+    fun layoutAndLevelsOverride() {
+        val order = ByteOrder.LITTLE_ENDIAN
+        val out = ByteArrayOutputStream()
+        // GRBG declared, RGGB found: the map at site (1,0), blue in GRBG, moves to (1,1).
+        val rggb = byteArrayOf(0, 1, 1, 2)
+        val map = io.github.nullangst.corkcam.core.camera.CfaDetect.siteMap(byteArrayOf(1, 0, 2, 1), rggb)
+        DngRetarget.write(build(order, 4, 2), 8, 4, ByteBuffer.allocate(64).order(order), out,
+            DngRetarget.Overrides(cfa = rggb, siteMap = map, black = floatArrayOf(64f, 64f, 64f, 64f), white = 1023))
+        val b = ByteBuffer.wrap(out.toByteArray()).order(order)
+        val r = Read(b)
+        val ifd = b.getInt(4)
+        val cfa = r.entry(ifd, 33422)!!.second + 8
+        assertEquals(listOf<Byte>(0, 1, 1, 2), (0 until 4).map { b.get(cfa + it) })
+        assertEquals(1023, r.long(ifd, 50717))
+        val black = r.long(ifd, 50714)
+        assertEquals(64000, b.getInt(black)); assertEquals(1000, b.getInt(black + 4))
+        // Tags stay in ascending order.
+        val n = b.getShort(ifd).toInt()
+        val tags = (0 until n).map { b.getShort(ifd + 2 + it * 12).toInt() and 0xffff }
+        assertEquals(tags.sorted(), tags)
+        val ops = ByteBuffer.wrap(out.toByteArray()).order(ByteOrder.BIG_ENDIAN)
+        val opAt = r.entry(ifd, 51009)!!.second.let { b.getInt(it + 8) } + 20
+        assertEquals(1, ops.getInt(opAt)); assertEquals(1, ops.getInt(opAt + 4))
     }
 
     @Test fun littleEndian() = check(ByteOrder.LITTLE_ENDIAN)

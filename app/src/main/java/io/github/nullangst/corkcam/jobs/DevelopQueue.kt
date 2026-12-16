@@ -93,7 +93,8 @@ object DevelopQueue {
                     is Job.Export -> s.copy(exporting = (s.exporting - 1).coerceAtLeast(0))
                 }.let { it.copy(batchDone = it.batchDone + 1) }
                 _status.value = if (next.busy) next else next.copy(current = "", batchTotal = 0, batchDone = 0)
-                if (!_status.value.busy) app.stopService(Intent(app, DevelopQueueService::class.java))
+                // The service stops itself once the queue is idle. Stopping it from here
+                // could land before it called startForeground, which Android treats as a crash.
             }
         }
     }

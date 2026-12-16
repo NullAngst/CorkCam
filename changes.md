@@ -1,5 +1,13 @@
 # Changes
 
+2026.12.16 - Bug fixes
+
+* Fixed a crash when a develop finished before Android had started the background service: the service now stops itself once the queue is idle
+* A DNG whose write fails is deleted instead of left empty in RAW, and empty DNGs are skipped and cleaned up
+* Fixed purple 50 MP photos: the full-resolution frame's color filter layout is worked out from the frame itself (and remembered per Android build), and its own black and white levels (10-bit, black 64) go into the DNG instead of the binned mode's (12-bit, black 256)
+
+Reasons for changes: crash report and debug log from the Pixel 11 Pro XL. A failed 50 MP write left an empty DNG; its thumbnail failed instantly, the queue stopped the service before it started, and Android killed the app. The 50 MP frames came out magenta, which is what a color filter layout off by one pixel does: greens get read as red and blue.
+
 2026.12.16 - UX overhaul, image quality, experimental 50 MP RAW
 
 * New app icon: a film strip bent into a ring around an aperture iris, with a one-color version for themed icons
