@@ -31,6 +31,8 @@ data class AppSettings(
     val grainStyle: String = Constants.DEFAULT_GRAIN_STYLE,
     val stackEnabled: Boolean = false,
     val stackFrames: Int = Constants.STACK_DEFAULT_FRAMES,
+    /** Auto stacks frames on its own once it has to push ISO in low light. */
+    val autoStack: Boolean = true,
     val livePreviewLook: Boolean = true,
     val showHistogram: Boolean = true,
     val showZebras: Boolean = false,
@@ -82,6 +84,7 @@ class SettingsStore(context: Context) {
             grainStyle = prefs.getString("grain_style", d.grainStyle) ?: d.grainStyle,
             stackEnabled = prefs.getBoolean("stack_enabled", d.stackEnabled),
             stackFrames = prefs.getInt("stack_frames", d.stackFrames),
+            autoStack = prefs.getBoolean("auto_stack", d.autoStack),
             livePreviewLook = prefs.getBoolean("live_preview_look", d.livePreviewLook),
             showHistogram = prefs.getBoolean("show_histogram", d.showHistogram),
             showZebras = prefs.getBoolean("show_zebras", d.showZebras),
@@ -118,6 +121,7 @@ class SettingsStore(context: Context) {
             .putString("grain_style", s.grainStyle)
             .putBoolean("stack_enabled", s.stackEnabled)
             .putInt("stack_frames", s.stackFrames)
+            .putBoolean("auto_stack", s.autoStack)
             .putBoolean("live_preview_look", s.livePreviewLook)
             .putBoolean("show_histogram", s.showHistogram)
             .putBoolean("show_zebras", s.showZebras)

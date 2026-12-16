@@ -22,6 +22,8 @@ class CameraUnit(
     val ultraHighRes: Boolean,
     val isoRange: Range<Int>,
     val exposureRange: Range<Long>,
+    /** True when the lens has optical stabilization. */
+    val ois: Boolean = false,
 ) {
     val limits: SensorLimits
         get() = SensorLimits(isoRange.lower, isoRange.upper, exposureRange.lower / 1e9, minOf(exposureRange.upper / 1e9, 30.0))
@@ -104,6 +106,8 @@ object CameraDiscovery {
             ultraHighRes = caps(c).contains(CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_ULTRA_HIGH_RESOLUTION_SENSOR),
             isoRange = c.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE) ?: Range(50, 3200),
             exposureRange = c.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE) ?: Range(100_000L, 1_000_000_000L),
+            ois = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION)
+                ?.contains(CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON) == true,
         )
     }
 }

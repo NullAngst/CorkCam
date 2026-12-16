@@ -140,11 +140,12 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
         filmStyle = settings.filmStyle, grainStyle = settings.grainStyle, boxIso = boxIso,
         seconds = shutter, iso = iso, fStop = fStop, compEv = compEv,
         stackFrames = if (settings.stackEnabled) settings.stackFrames else 1,
+        autoStack = settings.autoStack,
         deviceRotation = controller.deviceRotation, framedFocalMm = focal,
     )
 
     val evKey = (meter.ev100 * 10).roundToInt()
-    val solved = remember(evKey, exposureMode, shutter, iso, fStop, compEv, focal, body, lens, status.ready) {
+    val solved = remember(evKey, exposureMode, shutter, iso, fStop, compEv, focal, body, lens, status.ready, settings.autoStack, settings.stackEnabled) {
         controller.currentSession?.let { runCatching { CaptureJob.solve(it, shot()) }.getOrNull() }
     }
 
@@ -257,6 +258,7 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
                         append(shutterLabel(e.seconds)).append("   ISO ").append(e.iso)
                         if (mode.lens || body != null) append("   f/").append("%.1f".format(e.simulatedAperture))
                         e.warning?.let { append("   ").append(if (it == "over") "OVER" else "UNDER") }
+                        if (e.stackFrames > 1 && !settings.stackEnabled) append("   STACK ").append(e.stackFrames)
                     }
                     Text(readout, color = Color.White, style = MaterialTheme.typography.titleSmall, modifier = Modifier.background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
                 }

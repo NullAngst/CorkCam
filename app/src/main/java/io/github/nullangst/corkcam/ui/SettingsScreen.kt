@@ -135,7 +135,8 @@ fun SettingsScreen(onBack: () -> Unit) {
             Toggle("Keep the camera screen dark", s.cameraAlwaysDark) { v -> update { it.copy(cameraAlwaysDark = v) } }
 
             PanelTitle("Capture")
-            Toggle("Multi-frame stack for low light", s.stackEnabled) { v -> update { it.copy(stackEnabled = v) } }
+            Toggle("Stack automatically in low light (Auto mode)", s.autoStack) { v -> update { it.copy(autoStack = v) } }
+            Toggle("Always stack (multi-frame stack for low light)", s.stackEnabled) { v -> update { it.copy(stackEnabled = v) } }
             if (s.stackEnabled) {
                 SliderRow("Frames", s.stackFrames.toFloat(), Constants.STACK_MIN_FRAMES.toFloat()..Constants.STACK_MAX_FRAMES.toFloat(), { v -> update { it.copy(stackFrames = v.toInt()) } }, default = Constants.STACK_DEFAULT_FRAMES.toFloat()) { "${it.toInt()}" }
             }

@@ -21,6 +21,8 @@ data class SolvedExposure(
     val grainOffsetEv: Double,
     val simulatedAperture: Double,
     val warning: String? = null,
+    /** Frames Auto wants stacked for this exposure; 1 is a single frame. */
+    val stackFrames: Int = 1,
 )
 
 /**
