@@ -11,7 +11,9 @@ trap 'rm -f -- "$tmp"' EXIT
 
 # Kotlin errors start with "e: ", javac and aapt errors contain "error:",
 # failed tests and the Gradle failure summary are kept too.
-LC_ALL=C grep -E '^e: |error:|ERROR:|FAILED|What went wrong|Exception|expected:<|Lint found' -- "$log" >"$tmp" || true
+LC_ALL=C grep -E '^e: |error:|ERROR:|: Error: |FAILED|What went wrong|Exception|expected:<' -- "$log" >"$tmp" || true
+# Lint prints the first error a few lines after its summary, as "file:line: Error: message [Id]".
+LC_ALL=C grep -A6 -m1 -- 'First failure:' "$log" >>"$tmp" || true
 
 if [ ! -s "$tmp" ]; then
     tail -n 60 -- "$log" >"$tmp"

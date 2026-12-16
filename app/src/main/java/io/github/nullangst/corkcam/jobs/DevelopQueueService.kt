@@ -1,7 +1,6 @@
 package io.github.nullangst.corkcam.jobs
 
 import android.app.Notification
-import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -24,9 +23,12 @@ class DevelopQueueService : Service() {
         startForeground(NOTIFICATION_ID, build(DevelopQueue.status.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         DevelopQueue.start()
         if (watcher == null) {
-            val nm = getSystemService(NotificationManager::class.java)
+            // Re-posting through startForeground updates the notification without
+            // the notification permission, which the app doesn't ask for.
             watcher = CorkCamApp.instance.scope.launch {
-                DevelopQueue.status.collect { s -> if (s.busy) nm.notify(NOTIFICATION_ID, build(s)) }
+                DevelopQueue.status.collect { s ->
+                    if (s.busy) runCatching { startForeground(NOTIFICATION_ID, build(s), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) }
+                }
             }
         }
         return START_NOT_STICKY
