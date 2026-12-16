@@ -93,7 +93,10 @@ class CameraSession(private val manager: CameraManager, val cameras: RearCameras
     }
 
     private suspend fun configure(dev: CameraDevice, preview: Surface, rawPath: RawPath) {
-        session?.close()
+        // Cleared first so a preview update arriving mid-reconfigure is skipped, not an error.
+        val old = session
+        session = null
+        old?.close()
         rawReader?.close()
         val maxRes = rawPath == RawPath.MAX_RES && cameras.maxResRawSize != null
         val size = if (maxRes) cameras.maxResRawSize!! else cameras.rawSize

@@ -12,7 +12,8 @@
 * Share sends the JPG or PNG export, exporting first when there isn't one
 * Crash reports saved even with debug off, offered on the next launch
 * Queued exports are saved and resume after the app is killed; an export that kills the app twice is dropped
-* Experimental 50 MP RAW for tight lenses on the main camera, including phones that only list it as RAW10
+* Experimental 50 MP RAW for tight lenses on the main camera, including phones that only list it as RAW10. DngCreator refuses frames bigger than the officially reported sensor, so it writes the metadata around a blank 12 MP frame and the app rebuilds the DNG with the 50 MP samples
+* Camera screen top bar: the look chip shortens its label instead of pushing the flash, timer and settings buttons off screen
 * RAW paths that fail are skipped automatically, remembered per Android build
 * System back in the editor saves edits, like the on-screen back arrow
 * Large heap enabled for 50 MP frames; DNGs without a border are no longer copied in memory
