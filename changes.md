@@ -1,5 +1,24 @@
 # Changes
 
+2026.12.16 - UX overhaul, image quality, experimental 50 MP RAW
+
+* New app icon: a film strip bent into a ring around an aperture iris, with a one-color version for themed icons
+* Mode names say what's on: Camera + lens + film, Camera + film, Film, Grain, with a line explaining each in the look picker
+* Auto allows a slower shutter on lenses with optical stabilization (two stops, never slower than 1/15 s)
+* Auto stacks frames on its own when a dark scene pushes ISO 1.5 stops past box speed; the viewfinder shows STACK and the frame count (Settings can turn this off)
+* RCD demosaicing for full-size develops, replacing Malvar-He-Cutler: fewer zipper and maze artifacts on fine detail
+* Raw develop steps run only on the part of the sensor the frame can reach, plus a margin
+* Full-screen viewer: swipe, pinch and double-tap zoom, capture details, Edit, Export, Share, Delete
+* Share sends the JPG or PNG export, exporting first when there isn't one
+* Crash reports saved even with debug off, offered on the next launch
+* Queued exports are saved and resume after the app is killed; an export that kills the app twice is dropped
+* Experimental 50 MP RAW for tight lenses on the main camera, including phones that only list it as RAW10
+* RAW paths that fail are skipped automatically, remembered per Android build
+* System back in the editor saves edits, like the on-screen back arrow
+* Large heap enabled for 50 MP frames; DNGs without a border are no longer copied in memory
+
+Reasons for changes: the Pixel 11 Pro XL test shots ran at ISO 1000 to 1400 indoors because Auto ignored stabilization, and 50mm frames were 2.6 MP because the phone ignores cropped RAW. The mode names didn't say what they did. RCD is what Darktable uses, so detail now matches it more closely. The viewer, share, crash reports and resumable exports came out of testing on two phones.
+
 2026.12.16 - UX overhaul and bug fixes
 
 * New shots show in the gallery right away, with a spinner until they develop, instead of after leaving and reopening the app
