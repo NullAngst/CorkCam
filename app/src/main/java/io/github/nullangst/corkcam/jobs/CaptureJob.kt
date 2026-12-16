@@ -91,6 +91,9 @@ object CaptureJob {
         try {
             val name = Constants.RAW_FILE_PREFIX + SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
             val orientation = exifOrientation(raw.unit, s.deviceRotation)
+            // Motion around the shot, logged before the DNG write: a 50 MP write takes seconds
+            // and the sensor buffer only reaches back a moment.
+            app.sensorLogger.logCapture(name, raw.result.get(CaptureResult.SENSOR_TIMESTAMP) ?: 0L)
             val uri = withContext(Dispatchers.IO) { folder.createDng(name) }
             // A failed write would leave an empty or partial DNG that breaks the gallery, so it goes.
             runCatching { withContext(Dispatchers.IO) {
@@ -144,8 +147,6 @@ object CaptureJob {
                 ),
             )
             withContext(Dispatchers.IO) { folder.writeRecipe(name, recipe) }
-            val sensorTs = raw.result.get(CaptureResult.SENSOR_TIMESTAMP) ?: 0L
-            app.sensorLogger.logCapture(name, sensorTs)
             DebugLog.log(
                 "capture",
                 "$name path=${raw.path.label} physical=${raw.unit.id} frames=${raw.images.size} " +
