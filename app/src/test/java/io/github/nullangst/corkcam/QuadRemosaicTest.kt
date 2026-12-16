@@ -54,7 +54,7 @@ class QuadRemosaicTest {
     fun remosaicIsMuchCloserToBayerThanTheRawQuadData() {
         val truth = mosaic(::bayer)
         val quadData = mosaic(::quad)
-        val out = QuadRemosaic.remosaic(quadData, w, h, gbrg, black, 1023)
+        val out = QuadRemosaic.remosaic(quadData, w, h, gbrg, black, 4095)
         val fixed = rmse(out, truth)
         val naive = rmse(quadData, truth)
         assertTrue("remosaic $fixed vs quad-as-bayer $naive", fixed < naive / 3)
@@ -63,7 +63,7 @@ class QuadRemosaicTest {
     @Test
     fun keepsPixelsThatAlreadyHaveTheRightColor() {
         val quadData = mosaic(::quad)
-        val out = QuadRemosaic.remosaic(quadData, w, h, gbrg, black, 1023)
+        val out = QuadRemosaic.remosaic(quadData, w, h, gbrg, black, 4095)
         val a = quadData.duplicate().order(ByteOrder.LITTLE_ENDIAN).also { it.position(0) }.asShortBuffer()
         val b = out.duplicate().order(ByteOrder.LITTLE_ENDIAN).also { it.position(0) }.asShortBuffer()
         for (y in 0 until h) for (x in 0 until w) if (bayer(x, y) == quad(x, y)) {
@@ -74,9 +74,9 @@ class QuadRemosaicTest {
     @Test
     fun detectorTellsQuadFromBayer() {
         val neutral = floatArrayOf(0.45f, 1f, 0.62f)
-        val q = CfaDetect.detect(mosaic(::quad), w, h, black, 1023f, neutral)
+        val q = CfaDetect.detect(mosaic(::quad), w, h, black, 4095f, neutral)
         assertTrue("quad score ${q.quadScore}", q.quad)
-        val b = CfaDetect.detect(mosaic(::bayer), w, h, black, 1023f, neutral)
+        val b = CfaDetect.detect(mosaic(::bayer), w, h, black, 4095f, neutral)
         assertFalse("bayer score ${b.quadScore}", b.quad)
         assertArrayEquals(gbrg, b.pattern)
     }
