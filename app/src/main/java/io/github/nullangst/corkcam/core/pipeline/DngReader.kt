@@ -109,6 +109,7 @@ object DngReader {
 
     fun read(data: ByteBuffer): DngImage {
         val buf = data.duplicate()
+        require(buf.capacity() >= 8) { "empty or truncated DNG (${buf.capacity()} bytes)" }
         buf.order(
             when (buf.getShort(0).toInt()) {
                 0x4949 -> ByteOrder.LITTLE_ENDIAN

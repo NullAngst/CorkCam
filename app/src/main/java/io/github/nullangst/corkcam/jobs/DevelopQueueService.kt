@@ -18,16 +18,32 @@ import kotlinx.coroutines.launch
 class DevelopQueueService : Service() {
 
     private var watcher: Job? = null
+    @Volatile private var lastStartId = 0
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Always first: every startForegroundService must be answered with startForeground.
         startForeground(NOTIFICATION_ID, build(DevelopQueue.status.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        lastStartId = startId
         DevelopQueue.start()
+        // The work may already be done (a quick thumbnail); the watcher only hears about changes.
+        if (!DevelopQueue.status.value.busy) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelfResult(startId)
+            return START_NOT_STICKY
+        }
         if (watcher == null) {
-            // Re-posting through startForeground updates the notification without
-            // the notification permission, which the app doesn't ask for.
             watcher = CorkCamApp.instance.scope.launch {
                 DevelopQueue.status.collect { s ->
-                    if (s.busy) runCatching { startForeground(NOTIFICATION_ID, build(s), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) }
+                    if (s.busy) {
+                        // Re-posting through startForeground updates the notification without
+                        // the notification permission, which the app doesn't ask for.
+                        runCatching { startForeground(NOTIFICATION_ID, build(s), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) }
+                    } else {
+                        // Idle: stop, unless a newer start is already on its way (stopSelfResult
+                        // with the last start id leaves the service running in that case).
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelfResult(lastStartId)
+                    }
                 }
             }
         }

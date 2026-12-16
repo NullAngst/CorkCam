@@ -1,11 +1,13 @@
 package io.github.nullangst.corkcam.core.camera
 
+import android.content.Context
 import android.graphics.ImageFormat
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.DngCreator
 import android.media.Image
 import android.util.Size
+import io.github.nullangst.corkcam.core.debug.DebugLog
 import java.io.File
 import java.io.OutputStream
 import java.nio.ByteBuffer
@@ -19,8 +21,8 @@ import java.nio.ByteOrder
  */
 object DngWriter {
 
-    /** [scratch] holds a temporary file while a full-resolution frame is retargeted. */
-    fun write(raw: CapturedRaw, orientation: Int, out: OutputStream, scratch: File) {
+    /** [context] gives the scratch folder and the layout memory for full-resolution frames. */
+    fun write(raw: CapturedRaw, orientation: Int, out: OutputStream, context: Context) {
         val image = raw.images.first()
         val chars = raw.unit.chars
         val pixelArray = chars.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
@@ -28,7 +30,7 @@ object DngWriter {
         val accepted = (pixelArray != null && image.width == pixelArray.width && image.height == pixelArray.height) ||
             (preCorrection != null && image.width == preCorrection.width() && image.height == preCorrection.height())
         if (!accepted && pixelArray != null) {
-            writeRetargeted(raw, image, pixelArray, orientation, out, scratch)
+            writeRetargeted(raw, image, pixelArray, orientation, out, context)
             return
         }
         DngCreator(chars, raw.result).use { dng ->
@@ -48,8 +50,8 @@ object DngWriter {
      * metadata around a blank frame of the accepted size, then DngRetarget
      * swaps in the real samples.
      */
-    private fun writeRetargeted(raw: CapturedRaw, image: Image, accepted: android.util.Size, orientation: Int, out: OutputStream, scratch: File) {
-        val template = File.createTempFile("retarget", ".dng", scratch)
+    private fun writeRetargeted(raw: CapturedRaw, image: Image, accepted: android.util.Size, orientation: Int, out: OutputStream, context: Context) {
+        val template = File.createTempFile("retarget", ".dng", context.cacheDir)
         try {
             val blank = ByteBuffer.allocateDirect(accepted.width * accepted.height * 2)
             template.outputStream().buffered(1 shl 20).use { t ->
@@ -62,11 +64,36 @@ object DngWriter {
                 val map = f.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, f.length())
                 val samples = if (image.format == ImageFormat.RAW10) unpackRaw10(image, DngRetarget.byteOrder(map))
                 else samplesInOrder(image, DngRetarget.byteOrder(map))
-                DngRetarget.write(map, image.width, image.height, samples, out)
+                DngRetarget.write(map, image.width, image.height, samples, out, fullResOverrides(raw, image, map, samples, context))
             }
         } finally {
             template.delete()
         }
+    }
+
+    /**
+     * Full-resolution frames don't share the binned mode's levels (the Pixel
+     * 11 Pro XL: 10-bit, black 64, against 12-bit, black 256) and can have a
+     * shifted color filter layout, so both come from this frame: levels from
+     * its capture result, layout from CfaDetect or the remembered result.
+     */
+    private fun fullResOverrides(raw: CapturedRaw, image: Image, template: ByteBuffer, samples: ByteBuffer, context: Context): DngRetarget.Overrides {
+        val black = raw.result.get(CaptureResult.SENSOR_DYNAMIC_BLACK_LEVEL)
+        val white = raw.result.get(CaptureResult.SENSOR_DYNAMIC_WHITE_LEVEL) ?: if (image.format == ImageFormat.RAW10) 1023 else null
+        val declared = DngRetarget.cfaPattern(template)
+        val memory = CfaMemory(context)
+        val remembered = memory.get()
+        val pattern = remembered ?: run {
+            val neutral = raw.result.get(CaptureResult.SENSOR_NEUTRAL_COLOR_POINT)?.map { it.toFloat() }?.toFloatArray()
+                ?: floatArrayOf(0.5f, 1f, 0.6f)
+            val r = CfaDetect.detect(samples, image.width, image.height, black?.average()?.toFloat() ?: 64f, (white ?: 1023).toFloat(), neutral)
+            DebugLog.log("capture", "full-resolution layout: $r declared=${declared?.joinToString("") { "RGB"[it.toInt()].toString() }}")
+            if (r.confident) memory.save(r.pattern)
+            r.pattern
+        }
+        if (remembered != null) DebugLog.log("capture", "full-resolution layout (remembered): ${pattern.joinToString("") { "RGB"[it.toInt()].toString() }}")
+        val siteMap = declared?.takeIf { !it.contentEquals(pattern) }?.let { CfaDetect.siteMap(it, pattern) }
+        return DngRetarget.Overrides(cfa = pattern, siteMap = siteMap, black = black, white = white)
     }
 
     /** RAW_SENSOR samples, padding dropped, in [order]. */

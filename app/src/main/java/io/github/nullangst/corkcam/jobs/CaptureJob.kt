@@ -92,7 +92,8 @@ object CaptureJob {
             val name = Constants.RAW_FILE_PREFIX + SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
             val orientation = exifOrientation(raw.unit, s.deviceRotation)
             val uri = withContext(Dispatchers.IO) { folder.createDng(name) }
-            withContext(Dispatchers.IO) {
+            // A failed write would leave an empty or partial DNG that breaks the gallery, so it goes.
+            runCatching { withContext(Dispatchers.IO) {
                 app.contentResolver.openOutputStream(uri)!!.buffered(1 shl 20).use { out ->
                     if (raw.images.size > 1) {
                         val img = raw.images.first()
@@ -102,9 +103,12 @@ object CaptureJob {
                         val merged = StackMerge.merge(samples.map { it.first }, img.width, img.height, samples.first().second, black, white)
                         DngWriter.writeMerged(raw, merged, img.width, img.height, orientation, out)
                     } else {
-                        DngWriter.write(raw, orientation, out, app.cacheDir)
+                        DngWriter.write(raw, orientation, out, app)
                     }
                 }
+            } }.onFailure { e ->
+                withContext(Dispatchers.IO) { runCatching { androidx.documentfile.provider.DocumentFile.fromSingleUri(app, uri)?.delete() } }
+                throw e
             }
 
             // How much of the captured view the frame keeps: the in-sensor crop for cropped RAW.

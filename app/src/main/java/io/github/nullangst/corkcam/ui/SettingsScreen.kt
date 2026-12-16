@@ -143,7 +143,11 @@ fun SettingsScreen(onBack: () -> Unit) {
             Toggle("Film look in the viewfinder", s.livePreviewLook) { v -> update { it.copy(livePreviewLook = v) } }
             Toggle("Experimental: 50 MP RAW for tight lenses", s.experimentalFullRes) { v ->
                 // Turning it on again retries any RAW mode that failed on this phone.
-                if (v) io.github.nullangst.corkcam.core.camera.RawPathMemory(io.github.nullangst.corkcam.CorkCamApp.instance).forget()
+                if (v) {
+                    val app = io.github.nullangst.corkcam.CorkCamApp.instance
+                    io.github.nullangst.corkcam.core.camera.RawPathMemory(app).forget()
+                    io.github.nullangst.corkcam.core.camera.CfaMemory(app).forget()
+                }
                 update { it.copy(experimentalFullRes = v) }
             }
             Text(

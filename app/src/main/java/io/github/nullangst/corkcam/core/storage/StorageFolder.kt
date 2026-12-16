@@ -32,11 +32,24 @@ class StorageFolder(private val context: Context, treeUri: Uri) {
         raw; png; jpg
     }
 
-    /** Frames in RAW, newest first. A DNG without a recipe develops with defaults. */
+    /**
+     * Frames in RAW, newest first. A DNG without a recipe develops with
+     * defaults. Empty DNGs (a write that failed) are left out, and deleted
+     * once they're a minute old, so one that's still being written is spared.
+     */
     fun frames(): List<FrameFile> {
         val files = raw.listFiles()
         val recipes = files.filter { it.name?.endsWith(Constants.RECIPE_EXTENSION) == true }.associateBy { it.name!!.substringBeforeLast('.') }
-        return files.filter { it.name?.lowercase()?.endsWith(".dng") == true }
+        val dngs = files.filter { it.name?.lowercase()?.endsWith(".dng") == true }
+        val now = System.currentTimeMillis()
+        dngs.filter { it.length() == 0L && now - it.lastModified() > 60_000 }.forEach { f ->
+            if (f.delete()) {
+                val base = f.name?.substringBeforeLast('.')
+                recipes[base]?.delete()
+                io.github.nullangst.corkcam.core.debug.DebugLog.log("storage", "deleted empty ${f.name}")
+            }
+        }
+        return dngs.filter { it.length() > 0L }
             .map { f ->
                 val base = f.name!!.substringBeforeLast('.')
                 FrameFile(base, f.uri, recipes[base]?.uri, f.lastModified())

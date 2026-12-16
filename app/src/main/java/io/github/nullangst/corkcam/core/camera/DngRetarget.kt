@@ -20,6 +20,10 @@ import kotlin.math.roundToLong
  */
 object DngRetarget {
 
+    private const val TAG_CFA_PATTERN = 33422
+    private const val TAG_BLACK_REPEAT = 50713
+    private const val TAG_BLACK = 50714
+    private const val TAG_WHITE = 50717
     private const val TAG_WIDTH = 256
     private const val TAG_HEIGHT = 257
     private const val TAG_STRIP_OFFSETS = 273
@@ -43,6 +47,19 @@ object DngRetarget {
 
     private class Entry(val tag: Int, val type: Int, val count: Int, var bytes: ByteArray)
 
+    /**
+     * What differs between the full-resolution frame and the template besides
+     * size: its color filter layout (and old site to new site, so each gain
+     * map follows its color), and its black and white levels. Null keeps the
+     * template's value.
+     */
+    class Overrides(
+        val cfa: ByteArray? = null,
+        val siteMap: IntArray? = null,
+        val black: FloatArray? = null,
+        val white: Int? = null,
+    )
+
     private fun typeSize(type: Int) = when (type) {
         1, 2, 6, 7 -> 1
         3, 8 -> 2
@@ -56,7 +73,7 @@ object DngRetarget {
      * [width] x [height] 16-bit samples in the template's byte order
      * (see [byteOrder]), row by row with no padding.
      */
-    fun write(template: ByteBuffer, width: Int, height: Int, samples: ByteBuffer, out: OutputStream) {
+    fun write(template: ByteBuffer, width: Int, height: Int, samples: ByteBuffer, out: OutputStream, overrides: Overrides = Overrides()) {
         val order = byteOrder(template)
         val src = template.duplicate().order(order)
         val ifd0 = readIfd(src, src.getInt(4))
@@ -68,8 +85,14 @@ object DngRetarget {
             ?.filter { it.tag != TAG_INTEROP_IFD }
             ?.onEach { e -> if (e.tag == TAG_PIXEL_X) setLong(e, width, order) else if (e.tag == TAG_PIXEL_Y) setLong(e, height, order) }
 
-        val main = ifd0.filter { it.tag != TAG_SUB_IFDS && it.tag != TAG_GPS_IFD }.map { e ->
+        val dropped = buildSet {
+            add(TAG_SUB_IFDS); add(TAG_GPS_IFD)
+            if (overrides.black != null) { add(TAG_BLACK_REPEAT); add(TAG_BLACK) }
+            if (overrides.white != null) add(TAG_WHITE)
+        }
+        val kept = ifd0.filter { it.tag !in dropped }.map { e ->
             when (e.tag) {
+                TAG_CFA_PATTERN -> overrides.cfa?.takeIf { e.count == 4 }?.let { Entry(e.tag, e.type, 4, it.copyOf()) } ?: e
                 TAG_WIDTH -> long(e.tag, width, order)
                 TAG_HEIGHT -> long(e.tag, height, order)
                 TAG_ROWS_PER_STRIP -> long(e.tag, height, order)
@@ -77,10 +100,22 @@ object DngRetarget {
                 TAG_STRIP_OFFSETS -> long(e.tag, 0, order)
                 TAG_CROP_ORIGIN, TAG_CROP_SIZE -> scaled(e, order, doubleArrayOf(sx, sy))
                 TAG_ACTIVE_AREA -> scaled(e, order, doubleArrayOf(sy, sx, sy, sx))
-                in OPCODE_LISTS -> Entry(e.tag, e.type, e.count, scaleOpcodes(e.bytes, sx, sy))
+                in OPCODE_LISTS -> Entry(e.tag, e.type, e.count, scaleOpcodes(e.bytes, sx, sy, overrides.siteMap))
                 else -> e
             }
         }
+        val added = buildList {
+            overrides.black?.let { b ->
+                add(Entry(TAG_BLACK_REPEAT, SHORT, 2, ByteBuffer.allocate(4).order(order).putShort(2).putShort(2).array()))
+                // Rationals in thousandths keep the fractional dynamic black level.
+                val bytes = ByteBuffer.allocate(32).order(order)
+                for (i in 0 until 4) bytes.putInt((b[i % b.size] * 1000).toInt()).putInt(1000)
+                add(Entry(TAG_BLACK, RATIONAL, 4, bytes.array()))
+            }
+            overrides.white?.let { add(long(TAG_WHITE, it, order)) }
+        }
+        // TIFF wants entries in tag order.
+        val main = (kept + added).sortedBy { it.tag }
 
         // Layout: header, IFD0 and its values, EXIF IFD and its values, then the samples.
         val ifd0Size = ifdSize(main)
@@ -103,6 +138,14 @@ object DngRetarget {
         px.limit(width * height * 2)
         while (px.hasRemaining()) ch.write(px)
         out.flush()
+    }
+
+    /** The template's CFAPattern (4 codes), or null if it has none. */
+    fun cfaPattern(template: ByteBuffer): ByteArray? {
+        val order = byteOrder(template)
+        val src = template.duplicate().order(order)
+        val e = readIfd(src, src.getInt(4)).firstOrNull { it.tag == TAG_CFA_PATTERN && it.count == 4 } ?: return null
+        return e.bytes
     }
 
     /** The template's byte order, which the samples must be written in. */
@@ -194,7 +237,7 @@ object DngRetarget {
      * carries pixel coordinates (its area); everything else is normalized.
      * A GainMap's top and left below its pitch are the CFA phase, so they stay.
      */
-    internal fun scaleOpcodes(bytes: ByteArray, sx: Double, sy: Double): ByteArray {
+    internal fun scaleOpcodes(bytes: ByteArray, sx: Double, sy: Double, siteMap: IntArray? = null): ByteArray {
         val b = ByteBuffer.wrap(bytes.copyOf()).order(ByteOrder.BIG_ENDIAN)
         val n = b.getInt(0)
         var p = 4
@@ -209,8 +252,16 @@ object DngRetarget {
                 val right = b.getInt(params + 12)
                 val rowPitch = b.getInt(params + 24)
                 val colPitch = b.getInt(params + 28)
-                b.putInt(params, if (top < rowPitch) top else (top * sy).roundToLong().toInt())
-                b.putInt(params + 4, if (left < colPitch) left else (left * sx).roundToLong().toInt())
+                var newTop = if (top < rowPitch) top else (top * sy).roundToLong().toInt()
+                var newLeft = if (left < colPitch) left else (left * sx).roundToLong().toInt()
+                // A per-site map moves to wherever its color sits in the new layout.
+                if (siteMap != null && rowPitch == 2 && colPitch == 2 && top < 2 && left < 2) {
+                    val site = siteMap[top * 2 + left]
+                    newTop = site shr 1
+                    newLeft = site and 1
+                }
+                b.putInt(params, newTop)
+                b.putInt(params + 4, newLeft)
                 b.putInt(params + 8, (bottom * sy).roundToLong().toInt())
                 b.putInt(params + 12, (right * sx).roundToLong().toInt())
             }
