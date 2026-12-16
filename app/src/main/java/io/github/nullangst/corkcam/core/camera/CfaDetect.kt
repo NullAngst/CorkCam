@@ -43,7 +43,7 @@ object CfaDetect {
      * CaptureResult.SENSOR_NEUTRAL_COLOR_POINT.
      */
     fun detect(samples: ByteBuffer, width: Int, height: Int, black: Float, white: Float, neutral: FloatArray): Result {
-        val sb = samples.duplicate().order(samples.order()).asShortBuffer()
+        val sb = samples.duplicate().order(samples.order()).also { it.position(0) }.asShortBuffer()
         val sums = DoubleArray(4)
         var n = 0
         val step = 16
