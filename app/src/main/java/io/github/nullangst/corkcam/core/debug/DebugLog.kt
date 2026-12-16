@@ -36,6 +36,10 @@ object DebugLog {
     private val writer = Executors.newSingleThreadExecutor { r -> Thread(r, "corkcam-debug").apply { isDaemon = true } }
     private val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
 
+    /** The last lines logged, kept even with debug off, so a crash report has some context. */
+    private val recent = ArrayDeque<String>()
+    private const val RECENT_LINES = 150
+
     private val current get() = File(dir, "debug_current.log")
     private val previous get() = File(dir, "debug_previous.log")
 
@@ -44,6 +48,7 @@ object DebugLog {
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             if (enabled) appendNow("CRASH", "uncaught on ${t.name}\n${trace(e)}")
+            CrashReport.record(context, t, e)
             previousHandler?.uncaughtException(t, e)
         }
         if (on) start(context, fresh = false)
@@ -58,10 +63,17 @@ object DebugLog {
     }
 
     fun log(tag: String, message: String) {
+        val line = "${synchronized(stamp) { stamp.format(Date()) }} [$tag] $message\n"
+        synchronized(recent) {
+            recent.addLast(line)
+            while (recent.size > RECENT_LINES) recent.removeFirst()
+        }
         if (!enabled) return
-        val line = "${stamp.format(Date())} [$tag] $message\n"
         writer.execute { write(line) }
     }
+
+    /** The recent lines, oldest first, for crash reports. */
+    fun recentLines(): String = synchronized(recent) { recent.joinToString("") }
 
     fun error(tag: String, message: String, e: Throwable? = null) =
         log("$tag:ERROR", if (e == null) message else "$message\n${trace(e)}")
@@ -97,12 +109,12 @@ object DebugLog {
     }
 
     private fun appendNow(tag: String, message: String) {
-        runCatching { write("${stamp.format(Date())} [$tag] $message\n") }
+        runCatching { write("${synchronized(stamp) { stamp.format(Date()) }} [$tag] $message\n") }
     }
 
     fun trace(e: Throwable): String = StringWriter().also { e.printStackTrace(PrintWriter(it)) }.toString()
 
-    private fun deviceSummary(context: Context): String {
+    fun deviceSummary(context: Context): String {
         val am = context.getSystemService(ActivityManager::class.java)
         val mem = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
         val stat = StatFs(context.filesDir.path)

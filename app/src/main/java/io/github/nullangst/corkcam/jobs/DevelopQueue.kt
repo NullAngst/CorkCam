@@ -61,6 +61,8 @@ object DevelopQueue {
     private var started = false
     /** Frames with a thumbnail job waiting, so a rescan doesn't queue them twice. */
     private val queuedThumbs = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    private val exportFile by lazy { ExportQueueFile(File(CorkCamApp.instance.filesDir, "export_queue.txt")) }
+    @Volatile private var exportsResumed = false
 
     private fun thumbDir(app: CorkCamApp) = File(app.cacheDir, "thumbs").apply { mkdirs() }
 
@@ -83,6 +85,8 @@ object DevelopQueue {
                     DebugLog.error("queue", "job failed: $job", e)
                     _status.value = _status.value.copy(lastError = e.message)
                 }
+                // Done or failed with an error, either way it isn't resumed.
+                if (job is Job.Export) runCatching { exportFile.remove(job.frame.name) }
                 val s = _status.value
                 val next = when (job) {
                     is Job.Thumb -> s.copy(developing = (s.developing - 1).coerceAtLeast(0))
@@ -107,6 +111,7 @@ object DevelopQueue {
         }
         _frames.value = items
         items.filter { it.thumb == null }.forEach { enqueueThumb(it.file) }
+        resumeExports(items)
     }
 
     /**
@@ -130,8 +135,24 @@ object DevelopQueue {
         jobs.trySend(Job.Thumb(frame))
     }
 
-    fun enqueueExport(frame: FrameFile) {
+    /** Re-queues exports a killed run didn't finish. Once per process, after the first folder listing. */
+    private fun resumeExports(items: List<FrameItem>) {
+        if (exportsResumed) return
+        exportsResumed = true
+        val (names, dropped) = runCatching { exportFile.takeForResume() }.getOrDefault(emptyList<String>() to emptyList())
+        dropped.forEach { DebugLog.log("queue", "gave up resuming export of $it after ${ExportQueueFile.MAX_RESUMES} tries") }
+        val byName = items.associateBy { it.file.name }
+        for (name in names) {
+            val item = byName[name]
+            if (item == null) { exportFile.remove(name); continue }
+            DebugLog.log("queue", "resuming export of $name")
+            enqueueExport(item.file, persist = false)
+        }
+    }
+
+    fun enqueueExport(frame: FrameFile, persist: Boolean = true) {
         val app = CorkCamApp.instance
+        if (persist) runCatching { exportFile.add(frame.name) }
         start(app)
         _status.value = _status.value.let { it.copy(exporting = it.exporting + 1, batchTotal = it.batchTotal + 1, lastError = null) }
         app.startForegroundService(Intent(app, DevelopQueueService::class.java))

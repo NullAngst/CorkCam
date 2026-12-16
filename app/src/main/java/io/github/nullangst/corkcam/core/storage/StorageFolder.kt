@@ -80,6 +80,13 @@ class StorageFolder(private val context: Context, treeUri: Uri) {
         return n
     }
 
+    /** Existing exports with these base names, JPG first since it's the one to share. */
+    fun findExports(bases: Collection<String>): List<DocumentFile> {
+        val names = bases.toSet()
+        fun matches(f: DocumentFile, ext: String) = f.name?.let { it.endsWith(ext) && it.removeSuffix(ext) in names } == true
+        return jpg.listFiles().filter { matches(it, ".jpg") } + png.listFiles().filter { matches(it, ".png") }
+    }
+
     fun createExport(folder: DocumentFile, name: String, mime: String): Uri {
         folder.findFile(name)?.delete()
         return folder.createFile(mime, name)?.uri ?: throw IllegalStateException("could not create $name")

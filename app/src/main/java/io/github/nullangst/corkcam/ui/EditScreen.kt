@@ -57,7 +57,7 @@ import io.github.nullangst.corkcam.jobs.RecipeClipboard
 import kotlinx.coroutines.launch
 
 @Composable
-fun EditScreen(frameName: String, onBack: () -> Unit) {
+fun EditScreen(frameName: String, onBack: () -> Unit, onDeleted: () -> Unit = onBack) {
     val app = CorkCamApp.instance
     val frames by DevelopQueue.frames.collectAsState()
     val item = frames.firstOrNull { it.file.name == frameName }
@@ -109,6 +109,8 @@ fun EditScreen(frameName: String, onBack: () -> Unit) {
     fun leave() {
         scope.launch { session.save(); onBack() }
     }
+    // System back saves too; the app-level back handler would otherwise drop the edits.
+    androidx.activity.compose.BackHandler { if (!deleting) leave() }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -198,7 +200,7 @@ fun EditScreen(frameName: String, onBack: () -> Unit) {
                 val file = item.file
                 // The app scope, since this screen and its scope go away with onBack.
                 app.scope.launch { GalleryActions.delete(listOf(file), withExports) }
-                onBack()
+                onDeleted()
             }
         }
     }

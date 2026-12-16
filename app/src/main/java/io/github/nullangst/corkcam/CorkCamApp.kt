@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import io.github.nullangst.corkcam.core.Constants
+import io.github.nullangst.corkcam.core.debug.CrashReport
 import io.github.nullangst.corkcam.core.debug.DebugLog
 import io.github.nullangst.corkcam.core.debug.SensorLogger
 import io.github.nullangst.corkcam.core.luts.LutCache
@@ -41,6 +42,7 @@ class CorkCamApp : Application() {
         lutCache = LutCache(contentResolver)
         sensorLogger = SensorLogger(this)
         DebugLog.init(this, settings.current.debug)
+        CrashReport.checkExitRecords(this)
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(Constants.NOTIFICATION_CHANNEL, "Developing and exporting", NotificationManager.IMPORTANCE_LOW)
         )
