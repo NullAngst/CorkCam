@@ -62,9 +62,10 @@ object DngWriter {
             }
             java.io.RandomAccessFile(template, "r").use { f ->
                 val map = f.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, f.length())
-                val samples = if (image.format == ImageFormat.RAW10) unpackRaw10(image, DngRetarget.byteOrder(map))
+                val raw16 = if (image.format == ImageFormat.RAW10) unpackRaw10(image, DngRetarget.byteOrder(map))
                 else samplesInOrder(image, DngRetarget.byteOrder(map))
-                DngRetarget.write(map, image.width, image.height, samples, out, fullResOverrides(raw, image, map, samples, context))
+                val (samples, overrides) = fullResFrame(raw, image, map, raw16, context)
+                DngRetarget.write(map, image.width, image.height, samples, out, overrides)
             }
         } finally {
             template.delete()
@@ -73,27 +74,35 @@ object DngWriter {
 
     /**
      * Full-resolution frames don't share the binned mode's levels (the Pixel
-     * 11 Pro XL: 10-bit, black 64, against 12-bit, black 256) and can have a
-     * shifted color filter layout, so both come from this frame: levels from
-     * its capture result, layout from CfaDetect or the remembered result.
+     * 11 Pro XL: 10-bit, black 64, against 12-bit, black 256), and their color
+     * layout can differ: quad-Bayer data is remosaiced into the binned Bayer
+     * layout, and Bayer data with a shifted layout gets the layout CfaDetect
+     * finds (or the remembered one). Returns the samples to write and the
+     * metadata overrides.
      */
-    private fun fullResOverrides(raw: CapturedRaw, image: Image, template: ByteBuffer, samples: ByteBuffer, context: Context): DngRetarget.Overrides {
+    private fun fullResFrame(raw: CapturedRaw, image: Image, template: ByteBuffer, samples: ByteBuffer, context: Context): Pair<ByteBuffer, DngRetarget.Overrides> {
         val black = raw.result.get(CaptureResult.SENSOR_DYNAMIC_BLACK_LEVEL)
-        val white = raw.result.get(CaptureResult.SENSOR_DYNAMIC_WHITE_LEVEL) ?: if (image.format == ImageFormat.RAW10) 1023 else null
+        val white = raw.result.get(CaptureResult.SENSOR_DYNAMIC_WHITE_LEVEL) ?: if (image.format == ImageFormat.RAW10) 1023 else 65535
+        val blackAvg = black?.average()?.toFloat() ?: 64f
         val declared = DngRetarget.cfaPattern(template)
-        val memory = CfaMemory(context)
-        val remembered = memory.get()
-        val pattern = remembered ?: run {
-            val neutral = raw.result.get(CaptureResult.SENSOR_NEUTRAL_COLOR_POINT)?.map { it.toFloat() }?.toFloatArray()
-                ?: floatArrayOf(0.5f, 1f, 0.6f)
-            val r = CfaDetect.detect(samples, image.width, image.height, black?.average()?.toFloat() ?: 64f, (white ?: 1023).toFloat(), neutral)
-            DebugLog.log("capture", "full-resolution layout: $r declared=${declared?.joinToString("") { "RGB"[it.toInt()].toString() }}")
-            if (r.confident) memory.save(r.pattern)
-            r.pattern
+        fun codes(p: ByteArray?) = p?.joinToString("") { "RGB"[it.toInt()].toString() } ?: "?"
+        val neutral = raw.result.get(CaptureResult.SENSOR_NEUTRAL_COLOR_POINT)?.map { it.toFloat() }?.toFloatArray()
+            ?: floatArrayOf(0.5f, 1f, 0.6f)
+        val found = CfaDetect.detect(samples, image.width, image.height, blackAvg, white.toFloat(), neutral)
+        DebugLog.log("capture", "full-resolution layout: $found declared=${codes(declared)}")
+
+        if (found.quad && declared != null) {
+            val start = System.currentTimeMillis()
+            val bayer = QuadRemosaic.remosaic(samples, image.width, image.height, declared, blackAvg, white)
+            DebugLog.log("capture", "quad-Bayer frame remosaiced to ${codes(declared)} in ${System.currentTimeMillis() - start} ms")
+            return bayer to DngRetarget.Overrides(black = black, white = white)
         }
-        if (remembered != null) DebugLog.log("capture", "full-resolution layout (remembered): ${pattern.joinToString("") { "RGB"[it.toInt()].toString() }}")
+
+        val memory = CfaMemory(context)
+        val pattern = memory.get()?.also { DebugLog.log("capture", "full-resolution layout (remembered): ${codes(it)}") }
+            ?: found.pattern.also { if (found.confident) memory.save(it) }
         val siteMap = declared?.takeIf { !it.contentEquals(pattern) }?.let { CfaDetect.siteMap(it, pattern) }
-        return DngRetarget.Overrides(cfa = pattern, siteMap = siteMap, black = black, white = white)
+        return samples to DngRetarget.Overrides(cfa = pattern, siteMap = siteMap, black = black, white = white)
     }
 
     /** RAW_SENSOR samples, padding dropped, in [order]. */
