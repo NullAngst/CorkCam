@@ -21,19 +21,27 @@ import java.nio.ByteOrder
  */
 object DngWriter {
 
+    /**
+     * A full-resolution frame copied out of the camera's buffer, so the
+     * buffer can go back to the camera and the slow write can happen later.
+     * [samples] are little-endian 16-bit, [width] x [height], no padding.
+     */
+    class FullResFrame(
+        val samples: ByteBuffer,
+        val width: Int,
+        val height: Int,
+        val format: Int,
+        val result: CaptureResult,
+        val chars: CameraCharacteristics,
+        /** The size DngCreator accepts for this camera, for the template. */
+        val accepted: Size,
+    )
+
     /** [context] gives the scratch folder and the layout memory for full-resolution frames. */
     fun write(raw: CapturedRaw, orientation: Int, out: OutputStream, context: Context) {
+        prepareFullRes(raw)?.let { writeFullRes(it, orientation, out, context); return }
         val image = raw.images.first()
-        val chars = raw.unit.chars
-        val pixelArray = chars.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
-        val preCorrection = chars.get(CameraCharacteristics.SENSOR_INFO_PRE_CORRECTION_ACTIVE_ARRAY_SIZE)
-        val accepted = (pixelArray != null && image.width == pixelArray.width && image.height == pixelArray.height) ||
-            (preCorrection != null && image.width == preCorrection.width() && image.height == preCorrection.height())
-        if (!accepted && pixelArray != null) {
-            writeRetargeted(raw, image, pixelArray, orientation, out, context)
-            return
-        }
-        DngCreator(chars, raw.result).use { dng ->
+        DngCreator(raw.unit.chars, raw.result).use { dng ->
             dng.setOrientation(orientation)
             if (image.format == ImageFormat.RAW10) {
                 // DngCreator only takes 16-bit samples, so RAW10 is unpacked first.
@@ -45,31 +53,62 @@ object DngWriter {
     }
 
     /**
-     * A frame bigger than the size DngCreator accepts (full-resolution RAW on
-     * a phone that doesn't officially support it): DngCreator writes the
-     * metadata around a blank frame of the accepted size, then DngRetarget
-     * swaps in the real samples.
+     * Copies a frame bigger than DngCreator accepts (full-resolution RAW on a
+     * phone that doesn't officially support it) out of the camera buffer.
+     * Null for frames DngCreator takes as they are.
      */
-    private fun writeRetargeted(raw: CapturedRaw, image: Image, accepted: android.util.Size, orientation: Int, out: OutputStream, context: Context) {
+    fun prepareFullRes(raw: CapturedRaw): FullResFrame? {
+        val image = raw.images.first()
+        val chars = raw.unit.chars
+        val pixelArray = chars.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE) ?: return null
+        val preCorrection = chars.get(CameraCharacteristics.SENSOR_INFO_PRE_CORRECTION_ACTIVE_ARRAY_SIZE)
+        val accepted = (image.width == pixelArray.width && image.height == pixelArray.height) ||
+            (preCorrection != null && image.width == preCorrection.width() && image.height == preCorrection.height())
+        if (accepted) return null
+        val samples = if (image.format == ImageFormat.RAW10) unpackRaw10(image, ByteOrder.LITTLE_ENDIAN)
+        else samplesInOrder(image, ByteOrder.LITTLE_ENDIAN)
+        return FullResFrame(samples, image.width, image.height, image.format, raw.result, chars, pixelArray)
+    }
+
+    /**
+     * Writes a prepared full-resolution frame: DngCreator writes the metadata
+     * around a blank frame of the accepted size, then DngRetarget swaps in
+     * the real samples. The slow part (remosaic, writing 100 MB), so it runs
+     * off the shutter path.
+     */
+    fun writeFullRes(f: FullResFrame, orientation: Int, out: OutputStream, context: Context) {
         val template = File.createTempFile("retarget", ".dng", context.cacheDir)
         try {
-            val blank = ByteBuffer.allocateDirect(accepted.width * accepted.height * 2)
+            val blank = ByteBuffer.allocateDirect(f.accepted.width * f.accepted.height * 2)
             template.outputStream().buffered(1 shl 20).use { t ->
-                DngCreator(raw.unit.chars, raw.result).use { dng ->
+                DngCreator(f.chars, f.result).use { dng ->
                     dng.setOrientation(orientation)
-                    dng.writeByteBuffer(t, accepted, blank, 0)
+                    dng.writeByteBuffer(t, f.accepted, blank, 0)
                 }
             }
-            java.io.RandomAccessFile(template, "r").use { f ->
-                val map = f.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, f.length())
-                val raw16 = if (image.format == ImageFormat.RAW10) unpackRaw10(image, DngRetarget.byteOrder(map))
-                else samplesInOrder(image, DngRetarget.byteOrder(map))
-                val (samples, overrides) = fullResFrame(raw, image, map, raw16, context)
-                DngRetarget.write(map, image.width, image.height, samples, out, overrides)
+            java.io.RandomAccessFile(template, "r").use { file ->
+                val map = file.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, file.length())
+                val raw16 = inOrder(f.samples, DngRetarget.byteOrder(map))
+                val (samples, overrides) = fullResFrame(f, map, raw16, context)
+                DngRetarget.write(map, f.width, f.height, samples, out, overrides)
             }
         } finally {
             template.delete()
         }
+    }
+
+    /** The samples in [order], swapping bytes in place if they aren't already. */
+    private fun inOrder(samples: ByteBuffer, order: ByteOrder): ByteBuffer {
+        if (samples.order() == order) return samples
+        val n = samples.capacity() / 2
+        for (i in 0 until n) {
+            val p = i * 2
+            val a = samples.get(p)
+            samples.put(p, samples.get(p + 1))
+            samples.put(p + 1, a)
+        }
+        samples.order(order)
+        return samples
     }
 
     /**
@@ -80,20 +119,20 @@ object DngWriter {
      * finds (or the remembered one). Returns the samples to write and the
      * metadata overrides.
      */
-    private fun fullResFrame(raw: CapturedRaw, image: Image, template: ByteBuffer, samples: ByteBuffer, context: Context): Pair<ByteBuffer, DngRetarget.Overrides> {
-        val black = raw.result.get(CaptureResult.SENSOR_DYNAMIC_BLACK_LEVEL)
-        val white = raw.result.get(CaptureResult.SENSOR_DYNAMIC_WHITE_LEVEL) ?: if (image.format == ImageFormat.RAW10) 1023 else 65535
+    private fun fullResFrame(f: FullResFrame, template: ByteBuffer, samples: ByteBuffer, context: Context): Pair<ByteBuffer, DngRetarget.Overrides> {
+        val black = f.result.get(CaptureResult.SENSOR_DYNAMIC_BLACK_LEVEL)
+        val white = f.result.get(CaptureResult.SENSOR_DYNAMIC_WHITE_LEVEL) ?: if (f.format == ImageFormat.RAW10) 1023 else 65535
         val blackAvg = black?.average()?.toFloat() ?: 64f
         val declared = DngRetarget.cfaPattern(template)
         fun codes(p: ByteArray?) = p?.joinToString("") { "RGB"[it.toInt()].toString() } ?: "?"
-        val neutral = raw.result.get(CaptureResult.SENSOR_NEUTRAL_COLOR_POINT)?.map { it.toFloat() }?.toFloatArray()
+        val neutral = f.result.get(CaptureResult.SENSOR_NEUTRAL_COLOR_POINT)?.map { it.toFloat() }?.toFloatArray()
             ?: floatArrayOf(0.5f, 1f, 0.6f)
-        val found = CfaDetect.detect(samples, image.width, image.height, blackAvg, white.toFloat(), neutral)
+        val found = CfaDetect.detect(samples, f.width, f.height, blackAvg, white.toFloat(), neutral)
         DebugLog.log("capture", "full-resolution layout: $found declared=${codes(declared)}")
 
         if (found.quad && declared != null) {
             val start = System.currentTimeMillis()
-            val bayer = QuadRemosaic.remosaic(samples, image.width, image.height, declared, blackAvg, white)
+            val bayer = QuadRemosaic.remosaic(samples, f.width, f.height, declared, blackAvg, white)
             DebugLog.log("capture", "quad-Bayer frame remosaiced to ${codes(declared)} in ${System.currentTimeMillis() - start} ms")
             return bayer to DngRetarget.Overrides(black = black, white = white)
         }

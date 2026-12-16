@@ -143,7 +143,18 @@ class CameraController(private val app: CorkCamApp = CorkCamApp.instance) {
     suspend fun shoot(shot: ShotSettings): Result<CaptureJob.Outcome> {
         val s = session ?: return Result.failure(IllegalStateException("camera not ready"))
         _status.value = _status.value.copy(shooting = true, message = null)
-        val result = runCatching { CaptureJob.shoot(s, shot, app) }
+        val result = runCatching {
+            CaptureJob.shoot(s, shot, app, onSaveFailed = { e ->
+                // A full-resolution save failed after the shutter came back: fall back like a failed shot.
+                app.scope.launch {
+                    DebugLog.error("capture", "background save failed on ${RawPath.MAX_RES.label}", e)
+                    markFailed(RawPath.MAX_RES)
+                    lock.withLock { surface?.let { surf -> runCatching { openWithFallback(s, surf, shot.framedFocalMm) } } }
+                    publish(s.cameras, shot.framedFocalMm, s.path)
+                    _status.value = _status.value.copy(message = "Saving a 50 MP frame failed; switched to ${s.path.label}. That shot was lost.")
+                }
+            })
+        }
         result.onSuccess { o ->
             _status.value = _status.value.copy(shooting = false, lastExposure = o.exposure)
             if (o.sensorIgnoredCrop) {

@@ -67,11 +67,13 @@ class StorageFolder(private val context: Context, treeUri: Uri) {
         }.getOrNull()
     }
 
-    fun writeRecipe(baseName: String, recipe: Recipe) {
+    /** Writes the recipe next to the DNG and returns where it is. */
+    fun writeRecipe(baseName: String, recipe: Recipe): Uri {
         val name = baseName + Constants.RECIPE_EXTENSION
         val file = raw.findFile(name) ?: raw.createFile("application/json", name)
             ?: throw IllegalStateException("could not create $name")
         resolver.openOutputStream(file.uri, "wt")!!.use { it.write(RecipeSchema.toJson(recipe).toByteArray()) }
+        return file.uri
     }
 
     fun delete(frame: FrameFile) {

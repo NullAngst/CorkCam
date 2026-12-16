@@ -318,7 +318,7 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
             val thumb by produceState(initialValue = latest?.thumb?.let { ThumbLoader.cached(it) }, latest?.thumb) {
                 value = latest?.thumb?.let { ThumbLoader.load(it) }
             }
-            val waiting = queue.developing + queue.exporting
+            val waiting = queue.developing + queue.exporting + queue.saving
             Box(
                 Modifier.size(56.dp).clickable(onClick = onGallery)
                     .semantics { contentDescription = if (waiting > 0) "Gallery, $waiting processing" else "Gallery" },

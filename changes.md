@@ -1,5 +1,16 @@
 # Changes
 
+2026.12.16 - Backend overhaul
+
+* 50 MP frames save in the background: the shutter is ready again once the frame is copied out of the camera, instead of after the remosaic and write (about 3 seconds)
+* Up to two 50 MP saves can wait at once (about 100 MB each); a shot beyond that waits for a slot
+* A saving frame shows in the gallery right away and in the progress bar as "Saving"; the viewer holds off developing, editing, exporting or sharing it until the save is done, and gallery export and delete skip it
+* If a background save fails, the DNG is deleted, the camera falls back from 50 MP and says the shot was lost
+* New frames carry their recipe from the start, so the first thumbnail develops with the right settings instead of defaults
+* Queue status updates are atomic now that saves and develops run on different threads
+
+Reasons for changes: the 50 MP remosaic and write blocked the shutter for about 3 seconds per shot.
+
 2026.12.16 - Bug fix
 
 * Debug log: motion around a shot is logged before the DNG is written, so 50 MP shots (a few seconds to write) no longer show zero gyro and accelerometer readings

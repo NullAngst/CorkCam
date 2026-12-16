@@ -54,8 +54,10 @@ object GalleryActions {
      * PNG and JPG exports too. Exports from builds that named them by the
      * second are only removed when no other frame was shot in that second.
      */
-    suspend fun delete(frames: List<FrameFile>, withExports: Boolean, app: CorkCamApp = CorkCamApp.instance) = withContext(Dispatchers.IO) {
+    suspend fun delete(all: List<FrameFile>, withExports: Boolean, app: CorkCamApp = CorkCamApp.instance) = withContext(Dispatchers.IO) {
         val folder = DevelopQueue.storage(app) ?: return@withContext
+        // A frame still being saved is skipped; deleting under the writer would just fail the save.
+        val frames = all.filter { !DevelopQueue.isSaving(it.name) }
         DevelopQueue.forget(frames.map { it.name }.toSet())
         if (withExports) {
             runCatching {
@@ -82,7 +84,8 @@ object GalleryActions {
         }
     }
 
-    fun export(frames: List<FrameFile>) = frames.forEach { DevelopQueue.enqueueExport(it) }
+    /** Frames still being saved are skipped: their DNG isn't complete yet. */
+    fun export(frames: List<FrameFile>) = frames.filter { !DevelopQueue.isSaving(it.name) }.forEach { DevelopQueue.enqueueExport(it) }
 
     /** The frame developed with no emulation, for the hold-to-compare view. */
     suspend fun neutral(frame: FrameFile, app: CorkCamApp = CorkCamApp.instance): Bitmap {
