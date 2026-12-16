@@ -4,6 +4,14 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      # The Android Gradle Plugin, Kotlin and the Gradle wrapper only work in
+      # matching versions, so they arrive together in one pull request.
+      android-build:
+        patterns:
+          - "com.android.*"
+          - "org.jetbrains.kotlin*"
+          - "gradle-wrapper"
   - package-ecosystem: github-actions
     directory: /
     schedule:

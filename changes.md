@@ -1,5 +1,14 @@
 # Changes
 
+2026.12.15 - Build tooling update
+
+* Android Gradle Plugin 8.12.0 to 9.5.3, to match the Gradle 9.9.4 wrapper
+* Dropped the separate Kotlin Android plugin, since AGP 9 has Kotlin built in
+* org.json (tests only) 20240303 to 20260814
+* Dependabot now groups AGP, Kotlin and the Gradle wrapper into one pull request
+
+Reasons for changes: the Gradle 9.9.4 wrapper removed an internal API that AGP 8.12 used, which broke every build until AGP moved to 9.x. Grouping stops the build tools from being merged out of step again.
+
 2026.12.15 - First build
 
 * RAW capture through Camera2 on the logical rear camera, with DNGs written by DngCreator using the active physical camera's characteristics
