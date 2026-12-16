@@ -10,6 +10,7 @@ import io.github.nullangst.corkcam.core.camera.CameraSession
 import io.github.nullangst.corkcam.core.camera.MeterState
 import io.github.nullangst.corkcam.core.camera.PreviewSettings
 import io.github.nullangst.corkcam.core.camera.RawPath
+import io.github.nullangst.corkcam.core.camera.RawPathMemory
 import io.github.nullangst.corkcam.core.camera.RawStreamSetup
 import io.github.nullangst.corkcam.core.camera.RearCameras
 import io.github.nullangst.corkcam.core.debug.CameraDump
@@ -46,7 +47,30 @@ class CameraController(private val app: CorkCamApp = CorkCamApp.instance) {
     private var session: CameraSession? = null
     private var surface: Surface? = null
     private val lock = Mutex()
-    private val failedPaths = mutableSetOf<RawPath>()
+    private val pathMemory = RawPathMemory(app)
+    private val failedPaths = pathMemory.load().toMutableSet()
+
+    private fun markFailed(path: RawPath) {
+        failedPaths += path
+        pathMemory.save(failedPaths)
+        DebugLog.log("camera", "RAW path ${path.label} doesn't work here; skipping it from now on")
+    }
+
+    /**
+     * Opens [s] on the best path for [focal], falling back when a path's
+     * session won't configure, which the experimental full-resolution path
+     * can do on phones that don't officially support it.
+     */
+    private suspend fun openWithFallback(s: CameraSession, preview: Surface, focal: Double): RawPath {
+        while (true) {
+            val path = pathFor(s.cameras, focal)
+            val r = runCatching { s.open(preview, path) }
+            if (r.isSuccess) return path
+            DebugLog.error("camera", "session on ${path.label} failed", r.exceptionOrNull())
+            if (path != RawPath.CROPPED && path != RawPath.MAX_RES) throw r.exceptionOrNull()!!
+            markFailed(path)
+        }
+    }
     @Volatile var deviceRotation = 0
         private set
 
@@ -79,6 +103,9 @@ class CameraController(private val app: CorkCamApp = CorkCamApp.instance) {
 
     suspend fun start(preview: Surface, focal: Double, settings: PreviewSettings) = lock.withLock {
         surface = preview
+        // Settings can clear the memory to retry a path, so reload it each time the camera opens.
+        failedPaths.clear()
+        failedPaths += pathMemory.load()
         runCatching {
             val s = session ?: CameraSession(manager, CameraDiscovery.discover(manager)).also {
                 session = it
@@ -86,8 +113,7 @@ class CameraController(private val app: CorkCamApp = CorkCamApp.instance) {
             }
             meterJob?.cancel()
             meterJob = app.scope.launch { s.meter.collect { m -> _meter.value = m } }
-            val path = pathFor(s.cameras, focal)
-            s.open(preview, path)
+            val path = openWithFallback(s, preview, focal)
             s.updatePreview(settings.copy(zoomRatio = s.cameras.zoomFor(focal)))
             orientation.enable()
             app.sensorLogger.start()
@@ -102,8 +128,9 @@ class CameraController(private val app: CorkCamApp = CorkCamApp.instance) {
     suspend fun reframe(focal: Double, settings: PreviewSettings) = lock.withLock {
         val s = session ?: return@withLock
         val preview = surface ?: return@withLock
-        val path = pathFor(s.cameras, focal)
-        if (path != s.path) runCatching { s.open(preview, path) }.onFailure { DebugLog.error("camera", "reconfigure failed", it) }
+        val wanted = pathFor(s.cameras, focal)
+        val path = if (wanted != s.path) runCatching { openWithFallback(s, preview, focal) }
+            .onFailure { DebugLog.error("camera", "reconfigure failed", it) }.getOrDefault(s.path) else wanted
         s.updatePreview(settings.copy(zoomRatio = s.cameras.zoomFor(focal)))
         publish(s.cameras, focal, path)
     }
@@ -117,15 +144,30 @@ class CameraController(private val app: CorkCamApp = CorkCamApp.instance) {
         val s = session ?: return Result.failure(IllegalStateException("camera not ready"))
         _status.value = _status.value.copy(shooting = true, message = null)
         val result = runCatching { CaptureJob.shoot(s, shot, app) }
-        result.onSuccess { _status.value = _status.value.copy(shooting = false, lastExposure = it.exposure) }
+        result.onSuccess { o ->
+            _status.value = _status.value.copy(shooting = false, lastExposure = o.exposure)
+            if (o.sensorIgnoredCrop) {
+                // The frame is fine (it crops when developing), but the camera won't crop
+                // in the sensor, so stop claiming it does and show the low-resolution warning.
+                markFailed(RawPath.CROPPED)
+                lock.withLock {
+                    surface?.let { surf -> runCatching { openWithFallback(s, surf, shot.framedFocalMm) } }
+                }
+                publish(s.cameras, shot.framedFocalMm, s.path)
+                _status.value = _status.value.copy(
+                    message = if (s.path == RawPath.MAX_RES) "This phone's camera won't crop RAW in the sensor; switched to full-resolution RAW (experimental)."
+                    else "This phone's camera won't crop RAW in the sensor, so tighter lenses are cropped from the full frame at lower resolution.",
+                )
+            }
+        }
         result.onFailure { e ->
             DebugLog.error("capture", "shot failed on path ${s.path.label}", e)
             val path = s.path
             if (path == RawPath.CROPPED || path == RawPath.MAX_RES) {
                 // This path doesn't work on this phone: fall back for the rest of the session.
-                failedPaths += path
+                markFailed(path)
                 lock.withLock {
-                    surface?.let { surf -> runCatching { s.open(surf, pathFor(s.cameras, shot.framedFocalMm)) } }
+                    surface?.let { surf -> runCatching { openWithFallback(s, surf, shot.framedFocalMm) } }
                 }
                 publish(s.cameras, shot.framedFocalMm, s.path)
                 _status.value = _status.value.copy(shooting = false, message = "That RAW mode failed on this phone; switched to ${s.path.label}. Try again.")
@@ -138,7 +180,7 @@ class CameraController(private val app: CorkCamApp = CorkCamApp.instance) {
 
     private fun pathFor(cams: RearCameras, focal: Double): RawPath {
         val unit = cams.unitForFocal(focal)
-        return RawStreamSetup.choose(cams, focal / unit.equivalentFocalMm, unit, failedPaths)
+        return RawStreamSetup.choose(cams, focal / unit.equivalentFocalMm, unit, failedPaths, app.settings.current.experimentalFullRes)
     }
 
     private fun publish(cams: RearCameras, focal: Double, path: RawPath) {

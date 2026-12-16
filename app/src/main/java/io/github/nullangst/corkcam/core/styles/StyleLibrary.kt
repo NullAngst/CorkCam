@@ -24,7 +24,7 @@ class StyleLibrary(styles: List<DtStyle>) {
     /** Styles that are film looks, not grain-only variants. */
     val filmStyles: List<DecodedStyle> get() = all.filterNot { isGrainStyle(it.style.fullName) }
 
-    /** Grain-only styles, for the Grain only mode picker. */
+    /** Grain-only styles, for the Grain mode picker. */
     val grainStyles: List<DecodedStyle> get() = all.filter { it.style.fullName.endsWith(Constants.GRAIN_STYLE_SUFFIX) }
 
     /**

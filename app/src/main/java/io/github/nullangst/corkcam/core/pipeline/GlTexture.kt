@@ -45,6 +45,14 @@ class GlTexture private constructor(
         fun rgba16f(width: Int, height: Int): GlTexture =
             create(width, height, GLES30.GL_RGBA16F, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, null, linear = true, mips = true)
 
+        /** RGBA16F without mipmaps or filtering, for scratch passes read with texelFetch. */
+        fun rgba16fPlain(width: Int, height: Int): GlTexture =
+            create(width, height, GLES30.GL_RGBA16F, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, null, linear = false)
+
+        /** Two-channel half float scratch texture, half the memory of RGBA16F. */
+        fun rg16f(width: Int, height: Int): GlTexture =
+            create(width, height, GLES30.GL_RG16F, GLES30.GL_RG, GLES30.GL_HALF_FLOAT, null, linear = false)
+
         fun rgba8(width: Int, height: Int): GlTexture =
             create(width, height, GLES30.GL_RGBA8, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null, linear = true)
 

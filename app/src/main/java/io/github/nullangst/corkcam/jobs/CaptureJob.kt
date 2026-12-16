@@ -43,6 +43,8 @@ class ShotSettings(
     val fStop: Double,
     val compEv: Double,
     val stackFrames: Int,
+    /** Auto may stack frames in low light. */
+    val autoStack: Boolean,
     /** Device rotation in degrees clockwise from portrait, from the orientation listener. */
     val deviceRotation: Int,
     /** Equivalent focal length being framed (the lens profile, or the chosen phone camera). */
@@ -55,7 +57,12 @@ class ShotSettings(
  */
 object CaptureJob {
 
-    class Outcome(val frame: FrameFile, val exposure: SolvedExposure, val path: RawPath)
+    /**
+     * [sensorIgnoredCrop] is true when the cropped RAW path was asked for but
+     * the camera returned its whole view anyway, which some phones do while
+     * still listing the feature.
+     */
+    class Outcome(val frame: FrameFile, val exposure: SolvedExposure, val path: RawPath, val sensorIgnoredCrop: Boolean = false)
 
     fun solve(session: CameraSession, s: ShotSettings): SolvedExposure {
         val meter = session.meter.value
@@ -63,7 +70,10 @@ object CaptureJob {
         val n = unit.aperture.toDouble()
         val limits = unit.limits
         return when (s.exposureMode) {
-            ExposureMode.AUTO -> AutoExposure.solve(meter.ev100, n, s.boxIso, s.framedFocalMm, limits, s.body, s.lens, s.compEv)
+            ExposureMode.AUTO -> AutoExposure.solve(
+                meter.ev100, n, s.boxIso, s.framedFocalMm, limits, s.body, s.lens, s.compEv,
+                stabilized = unit.ois, autoStack = s.autoStack,
+            )
             ExposureMode.SHUTTER_PRIORITY -> ExposureSolver.shutterPriority(meter.ev100, n, s.seconds, s.boxIso, limits, s.lens, s.compEv)
             ExposureMode.APERTURE_PRIORITY -> ExposureSolver.aperturePriority(meter.ev100, n, s.fStop, s.boxIso, limits, s.body, s.lens, s.compEv)
             ExposureMode.MANUAL -> ExposureSolver.manual(meter.ev100, n, s.seconds, s.iso, s.boxIso, limits, s.lens)
@@ -74,7 +84,8 @@ object CaptureJob {
         val folder = DevelopQueue.storage(app) ?: error("Pick a storage folder in Settings first")
         val exposure = solve(session, s)
         val meter = session.meter.value
-        val frames = if (s.stackFrames > 1) s.stackFrames.coerceIn(Constants.STACK_MIN_FRAMES, Constants.STACK_MAX_FRAMES) else 1
+        val chosen = if (s.stackFrames > 1) s.stackFrames.coerceIn(Constants.STACK_MIN_FRAMES, Constants.STACK_MAX_FRAMES) else 1
+        val frames = maxOf(chosen, exposure.stackFrames)
         val raw = session.capture((exposure.seconds * 1e9).toLong(), exposure.iso, frames)
         val start = System.currentTimeMillis()
         try {
@@ -101,6 +112,11 @@ object CaptureJob {
             val dngEq = if (raw.path == RawPath.CROPPED && crop != null && crop.width() > 0) {
                 raw.unit.equivalentFocalMm * raw.unit.activeArray.width() / crop.width().toFloat()
             } else raw.unit.equivalentFocalMm
+            val ignoredCrop = raw.path == RawPath.CROPPED &&
+                (crop == null || crop.width() >= raw.unit.activeArray.width() * 0.98f)
+            if (ignoredCrop) {
+                DebugLog.log("capture", "cropped RAW requested but the camera returned its full view (raw_crop=$crop, active=${raw.unit.activeArray}); cropping when developing")
+            }
 
             val recipe = Recipe(
                 mode = s.mode,
@@ -135,7 +151,7 @@ object CaptureJob {
             )
             val frame = FrameFile(name, uri, null, System.currentTimeMillis())
             DevelopQueue.enqueueThumb(frame)
-            return Outcome(frame, exposure, raw.path)
+            return Outcome(frame, exposure, raw.path, ignoredCrop)
         } finally {
             raw.close()
         }

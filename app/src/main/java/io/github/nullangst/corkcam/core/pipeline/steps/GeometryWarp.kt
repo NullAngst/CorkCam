@@ -3,6 +3,7 @@ package io.github.nullangst.corkcam.core.pipeline.steps
 import io.github.nullangst.corkcam.core.pipeline.GlProgram
 import io.github.nullangst.corkcam.core.pipeline.GlTexture
 import io.github.nullangst.corkcam.core.pipeline.GlslCommon
+import io.github.nullangst.corkcam.core.pipeline.RawWindow
 import io.github.nullangst.corkcam.core.pipeline.WarpRectilinear
 import kotlin.math.ln
 import kotlin.math.max
@@ -27,6 +28,8 @@ object GeometryWarp {
         /** Emulated lateral color: red and blue radial scale. */
         val lateralRed: Float,
         val lateralBlue: Float,
+        /** Where the input texture sits in the sensor (see RawWindow); the full sensor when null. */
+        val window: RawWindow? = null,
     )
 
     private val program by lazy {
@@ -46,6 +49,7 @@ uniform float uZoom;
 uniform float uLod;
 uniform int uOrient;
 uniform vec2 uUpSize;
+uniform vec4 uWindow;   // input texture's offset and size within the sensor, normalized
 
 // Upright normalized coordinates to sensor normalized coordinates.
 vec2 toSensor(vec2 u) {
@@ -87,7 +91,7 @@ void main() {
         float s = (1.0 - uLensK * r2) * uCa[ch] / uZoom;
         vec2 q = toSensor(0.5 + rel * s * length(halfSize) / uUpSize);
         if (uWarp > 0) q = dngWarp(q, uWarp == 3 ? ch : 0);
-        outc[ch] = textureLod(uIn, q, uLod)[ch];
+        outc[ch] = textureLod(uIn, (q - uWindow.xy) / uWindow.zw, uLod)[ch];
     }
     fragColor = vec4(outc, 1.0);
 }
@@ -97,9 +101,11 @@ void main() {
 
     fun run(input: GlTexture, p: Params, outW: Int, outH: Int): GlTexture {
         val out = GlTexture.rgba16f(outW, outH)
+        // Geometry works in full-sensor coordinates; the window only changes where it samples.
+        val win = p.window ?: RawWindow.full(input.width, input.height)
         val swap = p.orientation == 6 || p.orientation == 8
-        val upW = if (swap) input.height else input.width
-        val upH = if (swap) input.width else input.height
+        val upW = if (swap) win.fullHeight else win.fullWidth
+        val upH = if (swap) win.fullWidth else win.fullHeight
         val cropW = (p.crop[2] - p.crop[0]) * upW
         val scale = cropW / outW
         val lod = if (scale > 1.25f) max(0f, (ln(scale.toDouble()) / ln(2.0)).toFloat() - 0.5f) else 0f
@@ -132,6 +138,8 @@ void main() {
             .set("uLod", lod)
             .seti("uOrient", p.orientation)
             .set("uUpSize", upW.toFloat(), upH.toFloat())
+            .set("uInSize", win.fullWidth.toFloat(), win.fullHeight.toFloat())
+            .set("uWindow", win.normalized()[0], win.normalized()[1], win.normalized()[2], win.normalized()[3])
         for (i in 0 until 3) {
             prog.set("uKr[$i]", kr[i * 4], kr[i * 4 + 1], kr[i * 4 + 2], kr[i * 4 + 3])
             prog.set("uKt[$i]", kt[i * 2], kt[i * 2 + 1])

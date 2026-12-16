@@ -1,11 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A cream C with a copper dot, matching the Cork apps; the dot doubles as a lens. -->
+<!-- Film strip bent into a ring around an aperture iris: amber film with sprocket holes, cream iris, copper center. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#00000000" android:strokeColor="#EFE6D2" android:strokeWidth="7"
-        android:strokeLineCap="round"
-        android:pathData="M69,40 A20,20 0 1,0 69,68" />
-    <path android:fillColor="#C8733A"
-        android:pathData="M66,54 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+    <!-- Drawn at r=40 and scaled to fit the r=33 adaptive icon safe zone. -->
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.825" android:scaleY="0.825">
+        <path android:fillColor="#B8862B" android:fillType="evenOdd"
+            android:pathData="M14,54 a40,40 0 1,0 80,0 a40,40 0 1,0 -80,0 Z M27,54 a27,27 0 1,0 54,0 a27,27 0 1,0 -54,0 Z M52,16 L56,16 L56,23 L52,23 Z M71.27,20.09 L74.73,22.09 L71.23,28.15 L67.77,26.15 Z M85.91,33.27 L87.91,36.73 L81.85,40.23 L79.85,36.77 Z M92,52 L92,56 L85,56 L85,52 Z M87.91,71.27 L85.91,74.73 L79.85,71.23 L81.85,67.77 Z M74.73,85.91 L71.27,87.91 L67.77,81.85 L71.23,79.85 Z M56,92 L52,92 L52,85 L56,85 Z M36.73,87.91 L33.27,85.91 L36.77,79.85 L40.23,81.85 Z M22.09,74.73 L20.09,71.27 L26.15,67.77 L28.15,71.23 Z M16,56 L16,52 L23,52 L23,56 Z M20.09,36.73 L22.09,33.27 L28.15,36.77 L26.15,40.23 Z M33.27,22.09 L36.73,20.09 L40.23,26.15 L36.77,28.15 Z" />
+        <path android:fillColor="#00000000" android:strokeColor="#EFE6D2" android:strokeWidth="2.5"
+            android:pathData="M31,54 a23,23 0 1,0 46,0 a23,23 0 1,0 -46,0 Z" />
+        <path android:fillColor="#00000000" android:strokeColor="#EFE6D2" android:strokeWidth="1.8"
+            android:strokeLineCap="round"
+            android:pathData="M61,54 L68.14,70.85 M57.5,60.06 L46.48,74.67 M50.5,60.06 L32.34,57.82 M47,54 L39.86,37.15 M50.5,47.94 L61.52,33.33 M57.5,47.94 L75.66,50.18" />
+        <path android:fillColor="#C8733A"
+            android:pathData="M61,54 L57.5,60.06 L50.5,60.06 L47,54 L50.5,47.94 L57.5,47.94 Z" />
+    </group>
 </vector>

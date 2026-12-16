@@ -30,8 +30,10 @@ void main() {
     float r = length((f - 0.5) * aspect) / length(0.5 * aspect);
 
     vec3 c = texture(uIn, vUv).rgb;
+    // The blur grows smoothly from zero at the center. A threshold here (blur
+    // on above some radius) leaves a visible ring where it switches on.
     float radiusPx = uSoft * r * r * r * 0.004 * min(uOutSize.x, uOutSize.y) / min(uFrame.z, uFrame.w);
-    if (radiusPx > 0.5) {
+    if (uSoft > 0.0) {
         vec3 acc = c;
         for (int i = 0; i < 8; i++) {
             float a = float(i) * PI / 4.0;

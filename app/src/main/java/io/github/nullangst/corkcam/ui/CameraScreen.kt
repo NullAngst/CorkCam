@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.filled.TimerOff
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -138,11 +140,12 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
         filmStyle = settings.filmStyle, grainStyle = settings.grainStyle, boxIso = boxIso,
         seconds = shutter, iso = iso, fStop = fStop, compEv = compEv,
         stackFrames = if (settings.stackEnabled) settings.stackFrames else 1,
+        autoStack = settings.autoStack,
         deviceRotation = controller.deviceRotation, framedFocalMm = focal,
     )
 
     val evKey = (meter.ev100 * 10).roundToInt()
-    val solved = remember(evKey, exposureMode, shutter, iso, fStop, compEv, focal, body, lens, status.ready) {
+    val solved = remember(evKey, exposureMode, shutter, iso, fStop, compEv, focal, body, lens, status.ready, settings.autoStack, settings.stackEnabled) {
         controller.currentSession?.let { runCatching { CaptureJob.solve(it, shot()) }.getOrNull() }
     }
 
@@ -255,6 +258,7 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
                         append(shutterLabel(e.seconds)).append("   ISO ").append(e.iso)
                         if (mode.lens || body != null) append("   f/").append("%.1f".format(e.simulatedAperture))
                         e.warning?.let { append("   ").append(if (it == "over") "OVER" else "UNDER") }
+                        if (e.stackFrames > 1 && !settings.stackEnabled) append("   STACK ").append(e.stackFrames)
                     }
                     Text(readout, color = Color.White, style = MaterialTheme.typography.titleSmall, modifier = Modifier.background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
                 }
@@ -301,16 +305,29 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            val latest = frames.firstOrNull()
+            // The newest finished thumbnail stays up while the next shot develops.
+            val latest = frames.firstOrNull { it.thumb != null }
             val thumb by produceState(initialValue = latest?.thumb?.let { ThumbLoader.cached(it) }, latest?.thumb) {
                 value = latest?.thumb?.let { ThumbLoader.load(it) }
             }
+            val waiting = queue.developing + queue.exporting
             Box(
-                Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable(onClick = onGallery).semantics { contentDescription = "Gallery" },
+                Modifier.size(56.dp).clickable(onClick = onGallery)
+                    .semantics { contentDescription = if (waiting > 0) "Gallery, $waiting processing" else "Gallery" },
             ) {
-                thumb?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-                if (queue.busy) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                    thumb?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                }
+                if (waiting > 0) {
+                    CircularProgressIndicator(Modifier.align(Alignment.Center).size(32.dp), strokeWidth = 3.dp)
+                    Text(
+                        "$waiting",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp)
+                            .clip(CircleShape).background(MaterialTheme.colorScheme.primary).padding(horizontal = 6.dp, vertical = 1.dp),
+                    )
+                }
             }
             Box(
                 Modifier.size(76.dp).border(4.dp, MaterialTheme.colorScheme.onSurface, CircleShape).padding(8.dp).clip(CircleShape)

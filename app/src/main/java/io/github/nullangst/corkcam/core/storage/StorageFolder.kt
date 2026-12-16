@@ -66,6 +66,27 @@ class StorageFolder(private val context: Context, treeUri: Uri) {
         frame.recipe?.let { DocumentFile.fromSingleUri(context, it)?.delete() }
     }
 
+    /**
+     * Deletes the PNG and JPG exports with these base names. Lists each export
+     * folder once rather than searching it per name. Returns how many files went.
+     */
+    fun deleteExports(bases: Collection<String>): Int {
+        if (bases.isEmpty()) return 0
+        val names = bases.flatMap { listOf("$it.png", "$it.jpg") }.toSet()
+        var n = 0
+        for (dir in listOf(png, jpg)) {
+            dir.listFiles().filter { it.name in names }.forEach { if (it.delete()) n++ }
+        }
+        return n
+    }
+
+    /** Existing exports with these base names, JPG first since it's the one to share. */
+    fun findExports(bases: Collection<String>): List<DocumentFile> {
+        val names = bases.toSet()
+        fun matches(f: DocumentFile, ext: String) = f.name?.let { it.endsWith(ext) && it.removeSuffix(ext) in names } == true
+        return jpg.listFiles().filter { matches(it, ".jpg") } + png.listFiles().filter { matches(it, ".png") }
+    }
+
     fun createExport(folder: DocumentFile, name: String, mime: String): Uri {
         folder.findFile(name)?.delete()
         return folder.createFile(mime, name)?.uri ?: throw IllegalStateException("could not create $name")

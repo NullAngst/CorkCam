@@ -4,6 +4,7 @@ import io.github.nullangst.corkcam.core.pipeline.GainMap
 import io.github.nullangst.corkcam.core.pipeline.GlProgram
 import io.github.nullangst.corkcam.core.pipeline.GlTexture
 import io.github.nullangst.corkcam.core.pipeline.GlslCommon
+import io.github.nullangst.corkcam.core.pipeline.RawWindow
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -22,6 +23,8 @@ uniform sampler2D uGain;
 uniform vec2 uGainSize;
 uniform vec4 uGrid;      // originH, originV, spacingH, spacingV
 uniform ivec4 uSiteMap;  // gain channel for CFA sites 0..3
+uniform vec2 uOffset;    // window offset in sensor pixels
+uniform vec2 uFullSize;  // full sensor size in pixels
 float gainAt(vec2 g, int ch) {
     vec2 c = clamp(g, vec2(0.0), uGainSize - 1.0);
     ivec2 i0 = ivec2(floor(c));
@@ -36,7 +39,7 @@ float gainAt(vec2 g, int ch) {
 void main() {
     ivec2 p = ivec2(gl_FragCoord.xy);
     float v = texelFetch(uRaw, p, 0).r;
-    vec2 rel = (vec2(p) + 0.5) / uOutSize;
+    vec2 rel = (vec2(p) + uOffset + 0.5) / uFullSize;
     vec2 g = (rel - uGrid.xy) / uGrid.zw;
     int site = (p.y & 1) * 2 + (p.x & 1);
     fragColor = vec4(v * gainAt(g, uSiteMap[site]), 0.0, 0.0, 1.0);
@@ -45,7 +48,8 @@ void main() {
         )
     }
 
-    fun run(raw: GlTexture, maps: List<GainMap>): GlTexture {
+    /** [window] says where [raw] sits in the sensor; the gain maps cover the whole sensor. */
+    fun run(raw: GlTexture, maps: List<GainMap>, window: RawWindow = RawWindow.full(raw.width, raw.height)): GlTexture {
         val first = maps.first()
         val w = first.pointsH
         val h = first.pointsV
@@ -68,6 +72,8 @@ void main() {
             .texture("uGain", gain)
             .set("uGrid", first.originH.toFloat(), first.originV.toFloat(), first.spacingH.toFloat(), first.spacingV.toFloat())
             .seti4("uSiteMap", siteMap)
+            .set("uOffset", window.x.toFloat(), window.y.toFloat())
+            .set("uFullSize", window.fullWidth.toFloat(), window.fullHeight.toFloat())
             .draw()
         gain.release()
         return out

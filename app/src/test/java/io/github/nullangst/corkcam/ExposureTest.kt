@@ -85,4 +85,32 @@ class ExposureTest {
         assertEquals(0.575, lens.vignettingAt(3.4), 1e-9)
         assertEquals(0.0, lens.vignettingAt(11.0), 1e-12)
     }
+
+    @Test
+    fun stabilizationAllowsSlowerShutterAndLowerIso() {
+        // Indoor light, about what the test shots metered.
+        val plain = AutoExposure.solve(4.0, n, 200, 50.0, limits, body, lens)
+        val ois = AutoExposure.solve(4.0, n, 200, 50.0, limits, body, lens, stabilized = true)
+        assertEquals(1.0 / 100, plain.seconds, 1e-6)
+        assertEquals(1.0 / 25, ois.seconds, 1e-6)
+        assertTrue(ois.iso * 3.5 < plain.iso)
+    }
+
+    @Test
+    fun stabilizedLimitNeverSlowerThanAFifteenth() {
+        assertEquals(1.0 / 15, AutoExposure.handheldSeconds(24.0, stabilized = true), 1e-9)
+        assertEquals(1.0 / 48, AutoExposure.handheldSeconds(24.0, stabilized = false), 1e-9)
+    }
+
+    @Test
+    fun autoStackOnlyWhenPushedInLowLight() {
+        val day = AutoExposure.solve(12.0, n, 200, 50.0, limits, body, lens, stabilized = true, autoStack = true)
+        assertEquals(1, day.stackFrames)
+        val dim = AutoExposure.solve(4.0, n, 200, 50.0, limits, body, lens, stabilized = true, autoStack = true)
+        assertEquals(1, dim.stackFrames)
+        val dark = AutoExposure.solve(1.0, n, 200, 50.0, limits, body, lens, stabilized = true, autoStack = true)
+        assertTrue(dark.stackFrames >= 2)
+        val off = AutoExposure.solve(1.0, n, 200, 50.0, limits, body, lens, stabilized = true, autoStack = false)
+        assertEquals(1, off.stackFrames)
+    }
 }

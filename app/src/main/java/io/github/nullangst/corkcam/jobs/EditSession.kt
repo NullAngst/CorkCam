@@ -40,6 +40,8 @@ class EditSession(val frame: FrameFile, private val app: CorkCamApp = CorkCamApp
     val error: StateFlow<String?> = _error
 
     private var shotRecipe = Recipe()
+    /** What the recipe file holds, so leaving without changes doesn't re-develop the thumbnail. */
+    private var savedRecipe: Recipe? = null
     private val undo = ArrayDeque<Recipe>()
     private val redo = ArrayDeque<Recipe>()
     private var developJob: Job? = null
@@ -51,6 +53,7 @@ class EditSession(val frame: FrameFile, private val app: CorkCamApp = CorkCamApp
         val folder = DevelopQueue.storage(app) ?: run { _error.value = "Storage folder is not available"; return }
         val r = withContext(Dispatchers.IO) { folder.readRecipe(frame) } ?: Recipe()
         shotRecipe = r
+        if (frame.recipe != null) savedRecipe = r
         _recipe.value = r
         develop(immediate = true)
     }
@@ -116,11 +119,13 @@ class EditSession(val frame: FrameFile, private val app: CorkCamApp = CorkCamApp
 
     fun clearDetail() { _detail.value = null }
 
-    /** Writes the recipe and re-queues the thumbnail. */
+    /** Writes the recipe and re-queues the thumbnail, when anything changed. */
     suspend fun save() {
+        if (_recipe.value == savedRecipe) return
         val folder = DevelopQueue.storage(app) ?: return
         withContext(Dispatchers.IO) { folder.writeRecipe(frame.name, _recipe.value) }
         DevelopQueue.enqueueThumb(frame)
+        savedRecipe = _recipe.value
         shotRecipe = _recipe.value
     }
 

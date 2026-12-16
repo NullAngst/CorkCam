@@ -37,16 +37,19 @@ import io.github.nullangst.corkcam.jobs.DevelopQueue
 import io.github.nullangst.corkcam.jobs.FolderScanJob
 import io.github.nullangst.corkcam.ui.CameraScreen
 import io.github.nullangst.corkcam.ui.CorkCamTheme
+import io.github.nullangst.corkcam.ui.CrashReportDialog
 import io.github.nullangst.corkcam.ui.EditScreen
 import io.github.nullangst.corkcam.ui.GalleryScreen
 import io.github.nullangst.corkcam.ui.SettingsScreen
+import io.github.nullangst.corkcam.ui.ViewerScreen
 import io.github.nullangst.corkcam.ui.resolveTheme
 import kotlinx.coroutines.launch
 
-/** The screens. Edit carries the frame's name. */
+/** The screens. Viewer and Edit carry the frame's name. */
 sealed interface Screen {
     data object Camera : Screen
     data object Gallery : Screen
+    data class Viewer(val frameName: String) : Screen
     data class Edit(val frameName: String) : Screen
     data object Settings : Screen
 }
@@ -94,13 +97,15 @@ private fun App() {
 
     BackHandler(enabled = screen != Screen.Camera) {
         screen = when (val s = screen) {
-            is Screen.Edit -> Screen.Gallery
+            is Screen.Edit -> Screen.Viewer(s.frameName)
+            is Screen.Viewer -> Screen.Gallery
             else -> if (s == Screen.Camera) s else Screen.Camera
         }
     }
 
     val theme = resolveTheme(settings, cameraScreen = screen == Screen.Camera)
     CorkCamTheme(theme) {
+        CrashReportDialog()
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             when {
                 !hasCamera -> Setup(
@@ -120,9 +125,18 @@ private fun App() {
                     )
                     Screen.Gallery -> GalleryScreen(
                         onBack = { screen = Screen.Camera },
-                        onOpen = { screen = Screen.Edit(it) },
+                        onOpen = { screen = Screen.Viewer(it) },
                     )
-                    is Screen.Edit -> EditScreen(frameName = s.frameName, onBack = { screen = Screen.Gallery })
+                    is Screen.Viewer -> ViewerScreen(
+                        startFrame = s.frameName,
+                        onBack = { screen = Screen.Gallery },
+                        onEdit = { screen = Screen.Edit(it) },
+                    )
+                    is Screen.Edit -> EditScreen(
+                        frameName = s.frameName,
+                        onBack = { screen = Screen.Viewer(s.frameName) },
+                        onDeleted = { screen = Screen.Gallery },
+                    )
                     Screen.Settings -> SettingsScreen(onBack = { screen = Screen.Camera })
                 }
             }

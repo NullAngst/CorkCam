@@ -62,6 +62,7 @@ object PipelineOrder {
     private var baseKey: String? = null
     private var base: GlTexture? = null
     private var baseColor: ColorSolution? = null
+    private var baseWindow: RawWindow? = null
     private var lutKey: String? = null
     private var lutTex: GlTexture3d? = null
 
@@ -108,13 +109,23 @@ object PipelineOrder {
             WbPreset.CUSTOM -> ColorScience.tempTintToXy(r.wbKelvin.toDouble(), r.wbTint.toDouble())
             else -> ColorScience.tempTintToXy(r.wbPreset.kelvin!!.toDouble(), r.wbPreset.tint.toDouble())
         }
-        val key = "${inp.dngKey}|${whiteXy[0]}|${whiteXy[1]}|${r.highlightRecovery}|$halfSize"
+        // Only the sensor area this frame can reach goes through the raw steps. Worked out
+        // without the user's crop so crop edits keep the cached base.
+        val lensFrame = FrameGeometry.compute(
+            dng.width, dng.height, dng.orientation, dng.defaultCrop,
+            r.capture.dngEquivalentFocalMm.toDouble(),
+            if (mode.lens) inp.lens else null,
+            if (mode.body) inp.body else null,
+            CropRect(),
+        )
+        val window = RawWindow.forFrame(dng.width, dng.height, dng.orientation, lensFrame.crop)
+        val key = "${inp.dngKey}|${whiteXy[0]}|${whiteXy[1]}|${r.highlightRecovery}|$halfSize|${window.key}"
         if (key != baseKey || base == null) {
             base?.release()
             base = null
             val color = ColorScience.solve(dng, whiteXy)
-            var raw = RawDecode.upload(dng)
-            if (dng.gainMaps.isNotEmpty()) raw = swap(raw, LensShading.run(raw, dng.gainMaps))
+            var raw = RawDecode.upload(dng, window)
+            if (dng.gainMaps.isNotEmpty()) raw = swap(raw, LensShading.run(raw, dng.gainMaps, window))
             var t = Demosaic.run(raw, dng.cfa, color.wb, halfSize)
             raw.release()
             val clip = FloatArray(3) { color.wb[it] * Constants.HIGHLIGHT_CLIP }
@@ -122,6 +133,7 @@ object PipelineOrder {
             t = swap(t, CameraToWorking.run(t, color.cameraToRec2020))
             base = t
             baseColor = color
+            baseWindow = window
             baseKey = key
         }
 
@@ -138,6 +150,7 @@ object PipelineOrder {
                 lensDistortion = lens?.distortion?.toFloat() ?: 0f,
                 lateralRed = lens?.lateralColorRed?.toFloat() ?: 1f,
                 lateralBlue = lens?.lateralColorBlue?.toFloat() ?: 1f,
+                window = baseWindow,
             ),
             outW, outH,
         )

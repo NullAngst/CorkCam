@@ -58,19 +58,19 @@ fun AdvancedPanel(recipe: Recipe, look: EffectiveLook, onChange: ((Recipe) -> Re
 
         if (recipe.mode.filmColor) {
             PanelTitle("Halation")
-            SliderRow("Strength", recipe.halationStrength, 0f..1f, { v -> onChange { it.copy(halationStrength = v) } })
-            SliderRow("Radius", recipe.halationRadius, 0.1f..3f, { v -> onChange { it.copy(halationRadius = v) } }) { "%.1f%%".format(it) }
+            SliderRow("Strength", recipe.halationStrength, 0f..1f, { v -> onChange { it.copy(halationStrength = v) } }, default = Constants.FILM_HALATION_STRENGTH)
+            SliderRow("Radius", recipe.halationRadius, 0.1f..3f, { v -> onChange { it.copy(halationRadius = v) } }, default = Constants.FILM_HALATION_RADIUS) { "%.1f%%".format(it) }
         }
         look.grain?.let { g ->
             PanelTitle("Grain")
-            SliderRow("Coarseness", g.coarseness, 100f..3000f, { v -> override(onChange, "grain.scale", v / Constants.DARKTABLE_GRAIN_SCALE_FACTOR) }) { "%.0f".format(it) }
-            SliderRow("Strength", g.strength, 0f..60f, { v -> override(onChange, "grain.strength", v) }) { "%.0f%%".format(it) }
-            SliderRow("Midtones bias", g.midtonesBias, 0f..100f, { v -> override(onChange, "grain.midtones_bias", v) }) { "%.0f%%".format(it) }
+            SliderRow("Coarseness", g.coarseness, 100f..3000f, { v -> override(onChange, "grain.scale", v / Constants.DARKTABLE_GRAIN_SCALE_FACTOR) }, onReset = { clearOverride(onChange, "grain.scale") }) { "%.0f".format(it) }
+            SliderRow("Strength", g.strength, 0f..60f, { v -> override(onChange, "grain.strength", v) }, onReset = { clearOverride(onChange, "grain.strength") }) { "%.0f%%".format(it) }
+            SliderRow("Midtones bias", g.midtonesBias, 0f..100f, { v -> override(onChange, "grain.midtones_bias", v) }, onReset = { clearOverride(onChange, "grain.midtones_bias") }) { "%.0f%%".format(it) }
         }
         PanelTitle("Highlights and noise")
-        SliderRow("Highlight reconstruction", recipe.highlightRecovery, 0f..1f, { v -> onChange { it.copy(highlightRecovery = v) } })
-        SliderRow("Noise reduction, luminance", recipe.noiseLuma, 0f..1f, { v -> onChange { it.copy(noiseLuma = v) } })
-        SliderRow("Noise reduction, chroma", recipe.noiseChroma, 0f..1f, { v -> onChange { it.copy(noiseChroma = v) } })
+        SliderRow("Highlight reconstruction", recipe.highlightRecovery, 0f..1f, { v -> onChange { it.copy(highlightRecovery = v) } }, default = 1f)
+        SliderRow("Noise reduction, luminance", recipe.noiseLuma, 0f..1f, { v -> onChange { it.copy(noiseLuma = v) } }, default = 0f)
+        SliderRow("Noise reduction, chroma", recipe.noiseChroma, 0f..1f, { v -> onChange { it.copy(noiseChroma = v) } }, default = 0f)
         Text(
             "Reset Advanced",
             color = MaterialTheme.colorScheme.primary,
@@ -90,7 +90,7 @@ private fun ModuleSection(title: String, p: ModuleParams, recipe: Recipe, onChan
     for (f in p.layout.fields.filter { it.editable }) {
         val key = "${p.operation}.${f.name}"
         val value = recipe.overrides[key] ?: p.f(f.name)
-        SliderRow(f.label, value * f.display, f.min * f.display..f.max * f.display, { v -> override(onChange, key, v / f.display) }) {
+        SliderRow(f.label, value * f.display, f.min * f.display..f.max * f.display, { v -> override(onChange, key, v / f.display) }, onReset = { clearOverride(onChange, key) }) {
             if (f.display == 100f) "%.1f%%".format(it) else "%.2f".format(it)
         }
     }
@@ -98,3 +98,7 @@ private fun ModuleSection(title: String, p: ModuleParams, recipe: Recipe, onChan
 
 private fun override(onChange: ((Recipe) -> Recipe) -> Unit, key: String, value: Float) =
     onChange { it.copy(overrides = it.overrides + (key to value)) }
+
+/** Drops an override so the style's own value comes back. */
+private fun clearOverride(onChange: ((Recipe) -> Recipe) -> Unit, key: String) =
+    onChange { it.copy(overrides = it.overrides - key) }

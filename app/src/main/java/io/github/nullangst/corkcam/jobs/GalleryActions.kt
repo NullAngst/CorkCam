@@ -6,6 +6,7 @@ import io.github.nullangst.corkcam.core.Constants
 import io.github.nullangst.corkcam.core.debug.DebugLog
 import io.github.nullangst.corkcam.core.emulation.EmulationMode
 import io.github.nullangst.corkcam.core.pipeline.DevelopOptions
+import io.github.nullangst.corkcam.core.storage.ExportNames
 import io.github.nullangst.corkcam.core.storage.FrameFile
 import io.github.nullangst.corkcam.core.storage.Recipe
 import android.graphics.Bitmap
@@ -48,9 +49,25 @@ object GalleryActions {
         n
     }
 
-    suspend fun delete(frames: List<FrameFile>, app: CorkCamApp = CorkCamApp.instance) = withContext(Dispatchers.IO) {
+    /**
+     * Deletes frames: the DNG and recipe in RAW, and with [withExports] their
+     * PNG and JPG exports too. Exports from builds that named them by the
+     * second are only removed when no other frame was shot in that second.
+     */
+    suspend fun delete(frames: List<FrameFile>, withExports: Boolean, app: CorkCamApp = CorkCamApp.instance) = withContext(Dispatchers.IO) {
         val folder = DevelopQueue.storage(app) ?: return@withContext
-        frames.forEach { runCatching { folder.delete(it) } }
+        DevelopQueue.forget(frames.map { it.name }.toSet())
+        if (withExports) {
+            runCatching {
+                val names = frames.map { it.name }.toSet()
+                fun legacy(f: FrameFile) = ExportNames.legacyBase((folder.readRecipe(f)?.capture?.timestamp ?: 0L).takeIf { it > 0 } ?: f.lastModified)
+                val keptLegacy = folder.frames().filter { it.name !in names }.map(::legacy).toSet()
+                val bases = frames.flatMap { f -> listOfNotNull(ExportNames.base(f.name), legacy(f).takeIf { it !in keptLegacy }) }
+                val n = folder.deleteExports(bases)
+                DebugLog.log("gallery", "deleted $n export files for ${frames.size} frames")
+            }.onFailure { DebugLog.error("gallery", "could not delete exports", it) }
+        }
+        frames.forEach { runCatching { folder.delete(it) }.onFailure { e -> DebugLog.error("gallery", "could not delete ${it.name}", e) } }
         DevelopQueue.refresh(app)
     }
 

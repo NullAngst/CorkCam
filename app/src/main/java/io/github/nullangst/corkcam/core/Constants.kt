@@ -26,6 +26,12 @@ object Constants {
     // Exposure.
     const val METER_BIAS_EV = -0.3
     const val HANDHELD_FACTOR = 2.0
+    /** Stops of shake that optical stabilization buys Auto's slowest handheld shutter. */
+    const val OIS_HANDHELD_STOPS = 2.0
+    /** Slowest shutter Auto uses with stabilization, for subject movement OIS can't fix. */
+    const val OIS_SLOWEST_SECONDS = 1.0 / 15.0
+    /** ISO push above box speed, in stops, at which Auto starts stacking frames. */
+    const val AUTO_STACK_PUSH_EV = 1.5
     const val GRAIN_BLEND_RANGE_EV = 1.0
     const val DEFAULT_BOX_ISO = 200
     const val EQUIVALENT_DIAGONAL_MM = 43.27

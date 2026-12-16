@@ -135,11 +135,23 @@ fun SettingsScreen(onBack: () -> Unit) {
             Toggle("Keep the camera screen dark", s.cameraAlwaysDark) { v -> update { it.copy(cameraAlwaysDark = v) } }
 
             PanelTitle("Capture")
-            Toggle("Multi-frame stack for low light", s.stackEnabled) { v -> update { it.copy(stackEnabled = v) } }
+            Toggle("Stack automatically in low light (Auto mode)", s.autoStack) { v -> update { it.copy(autoStack = v) } }
+            Toggle("Always stack (multi-frame stack for low light)", s.stackEnabled) { v -> update { it.copy(stackEnabled = v) } }
             if (s.stackEnabled) {
-                SliderRow("Frames", s.stackFrames.toFloat(), Constants.STACK_MIN_FRAMES.toFloat()..Constants.STACK_MAX_FRAMES.toFloat(), { v -> update { it.copy(stackFrames = v.toInt()) } }) { "${it.toInt()}" }
+                SliderRow("Frames", s.stackFrames.toFloat(), Constants.STACK_MIN_FRAMES.toFloat()..Constants.STACK_MAX_FRAMES.toFloat(), { v -> update { it.copy(stackFrames = v.toInt()) } }, default = Constants.STACK_DEFAULT_FRAMES.toFloat()) { "${it.toInt()}" }
             }
             Toggle("Film look in the viewfinder", s.livePreviewLook) { v -> update { it.copy(livePreviewLook = v) } }
+            Toggle("Experimental: 50 MP RAW for tight lenses", s.experimentalFullRes) { v ->
+                // Turning it on again retries any RAW mode that failed on this phone.
+                if (v) io.github.nullangst.corkcam.core.camera.RawPathMemory(io.github.nullangst.corkcam.CorkCamApp.instance).forget()
+                update { it.copy(experimentalFullRes = v) }
+            }
+            Text(
+                "For lenses longer than the phone camera (like the 50mm), shoots the main camera's full-resolution RAW and crops it, " +
+                    "instead of cropping the normal 12 MP RAW. Not every phone allows it; if it fails, CorkCam falls back on its own. " +
+                    "No stacking at full resolution. DNGs are about 100 MB each.",
+                style = MaterialTheme.typography.bodySmall,
+            )
 
             PanelTitle("Viewfinder")
             Toggle("Histogram", s.showHistogram) { v -> update { it.copy(showHistogram = v) } }
@@ -155,7 +167,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             if (s.exportPng) Toggle("16-bit PNG", s.pngSixteenBit) { v -> update { it.copy(pngSixteenBit = v) } }
             Toggle("JPG (to JPG-Export)", s.exportJpg) { v -> update { it.copy(exportJpg = v || !it.exportPng) } }
             if (s.exportJpg) {
-                SliderRow("JPG quality", s.jpgQuality.toFloat(), 80f..100f, { v -> update { it.copy(jpgQuality = v.toInt()) } }) { "${it.toInt()}" }
+                SliderRow("JPG quality", s.jpgQuality.toFloat(), 80f..100f, { v -> update { it.copy(jpgQuality = v.toInt()) } }, default = Constants.JPG_DEFAULT_QUALITY.toFloat()) { "${it.toInt()}" }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutputSpace.entries.forEach { o ->

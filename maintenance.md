@@ -22,13 +22,15 @@ A check every couple of months. It takes about an hour, most of it on the phone.
 ## 4. On the phone
 
 1. Turn on Debug in Settings.
-2. Shoot in each mode: Full, No lens, Film only, Grain only. Shoot once with stack mode on. Shoot with each phone camera in No lens mode.
+2. Shoot in each mode: Camera + lens + film, Camera + film, Film, Grain. Shoot once with stack mode on, and once in a dark room in Auto to check it stacks on its own. Shoot with each phone camera in Camera + film mode.
 3. Open a frame in edit mode, change a few Basic and Advanced settings, export PNG and JPG.
 4. Download the debug log. Check:
-   - which RAW mode was used (`path=`) and that `cropped_raw` or `max_res` didn't fall back,
+   - which RAW mode was used (`path=`), whether `cropped_raw` or `max_res` fell back (`doesn't work here` lines), and the `format=` of full-resolution sessions,
    - develop and export times,
    - any `ERROR` lines.
 5. Open the exports on a computer and in Darktable: check the PNG and JPG metadata and that a style saved from CorkCam imports cleanly.
+6. Open a 50mm DNG in Darktable and compare its detail with CorkCam's export of the same frame; RCD in both should look alike.
+7. Swipe through the viewer, share one frame to another app, and force-stop the app during a batch export to check it resumes on the next launch.
 
 ## 5. Release
 

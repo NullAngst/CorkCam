@@ -145,8 +145,10 @@ object DngReader {
         val (aTop, aLeft, aBottom, aRight) = active.toList()
         val w = aRight - aLeft
         val h = aBottom - aTop
-        val samples = ShortArray(w * h)
-        for (y in 0 until h) System.arraycopy(full, (y + aTop) * fullW + aLeft, samples, y * w, w)
+        // Phone DNGs usually have no border, so skip the copy: on a 50 MP frame it's another 100 MB.
+        val samples = if (aTop == 0 && aLeft == 0 && w == fullW && h == fullH) full else ShortArray(w * h).also { s ->
+            for (y in 0 until h) System.arraycopy(full, (y + aTop) * fullW + aLeft, s, y * w, w)
+        }
 
         val repeat = raw.entries[TAG_CFA_REPEAT]?.let { ints(buf, it) } ?: intArrayOf(2, 2)
         require(repeat[0] == 2 && repeat[1] == 2) { "only 2x2 CFA patterns are supported" }

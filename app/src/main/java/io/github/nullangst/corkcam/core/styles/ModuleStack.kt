@@ -31,7 +31,7 @@ class EffectiveLook(
 /**
  * Builds the effective modules for a frame: the film style's modules, the
  * Basic panel values, and Advanced overrides on top, honoring the mode's layers.
- * In Full mode the color style's own grain is switched off and grain comes from
+ * The color style's own grain is always switched off; grain comes from
  * the stock's grain styles, blended by exposure.
  */
 object ModuleStack {

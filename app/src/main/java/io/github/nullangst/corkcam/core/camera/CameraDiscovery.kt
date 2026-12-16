@@ -22,6 +22,8 @@ class CameraUnit(
     val ultraHighRes: Boolean,
     val isoRange: Range<Int>,
     val exposureRange: Range<Long>,
+    /** True when the lens has optical stabilization. */
+    val ois: Boolean = false,
 ) {
     val limits: SensorLimits
         get() = SensorLimits(isoRange.lower, isoRange.upper, exposureRange.lower / 1e9, minOf(exposureRange.upper / 1e9, 30.0))
@@ -40,6 +42,8 @@ class RearCameras(
     val maxResRawSize: Size?,
     val croppedRaw: Boolean,
     val zoomRange: Range<Float>,
+    /** ImageFormat of the full-resolution RAW stream: RAW_SENSOR, or RAW10 when that's all the phone lists. */
+    val maxResRawFormat: Int = ImageFormat.RAW_SENSOR,
 ) {
     /** The camera at zoom 1.0, the one the logical camera's field of view is measured against. */
     val main: CameraUnit get() = units.minByOrNull { kotlin.math.abs(it.equivalentFocalMm - 24f) } ?: units.first()
@@ -75,11 +79,16 @@ object CameraDiscovery {
         val map = logical.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)!!
         val rawSize = map.getOutputSizes(ImageFormat.RAW_SENSOR).maxBy { it.width * it.height }
         val maxMap = logical.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION)
-        val maxRes = maxMap?.getOutputSizes(ImageFormat.RAW_SENSOR)?.maxByOrNull { it.width * it.height }
+        // Some phones (Pixel 11 Pro XL) list full resolution only as RAW10 and without the
+        // ultra-high-resolution capability; the experimental 50 MP path tries it anyway.
+        val maxSensor = maxMap?.getOutputSizes(ImageFormat.RAW_SENSOR)?.maxByOrNull { it.width * it.height }
+        val max10 = maxMap?.getOutputSizes(ImageFormat.RAW10)?.maxByOrNull { it.width * it.height }
+        val maxFormat = if (maxSensor == null && max10 != null) ImageFormat.RAW10 else ImageFormat.RAW_SENSOR
+        val maxRes = maxSensor ?: max10
         val useCases = logical.get(CameraCharacteristics.SCALER_AVAILABLE_STREAM_USE_CASES) ?: LongArray(0)
         val cropped = useCases.contains(CameraMetadata.SCALER_AVAILABLE_STREAM_USE_CASES_CROPPED_RAW.toLong())
         val zoom = logical.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) ?: Range(1f, 1f)
-        return RearCameras(logicalId, logical, units, rawSize, maxRes?.takeIf { it.width > rawSize.width }, cropped, zoom)
+        return RearCameras(logicalId, logical, units, rawSize, maxRes?.takeIf { it.width > rawSize.width }, cropped, zoom, maxFormat)
     }
 
     private fun caps(c: CameraCharacteristics) =
@@ -104,6 +113,8 @@ object CameraDiscovery {
             ultraHighRes = caps(c).contains(CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_ULTRA_HIGH_RESOLUTION_SENSOR),
             isoRange = c.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE) ?: Range(50, 3200),
             exposureRange = c.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE) ?: Range(100_000L, 1_000_000_000L),
+            ois = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION)
+                ?.contains(CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON) == true,
         )
     }
 }

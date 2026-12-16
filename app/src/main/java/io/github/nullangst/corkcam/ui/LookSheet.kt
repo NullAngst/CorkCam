@@ -58,6 +58,7 @@ fun LookSheet(
                     FilterChip(selected = choice.mode == m, onClick = { onChange(choice.copyWith(mode = m)) }, label = { Text(m.label) })
                 }
             }
+            Text(choice.mode.description, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
             if (choice.mode.filmColor) {
                 Section("Film stock")
                 styles.filmStyles.forEach { s ->
