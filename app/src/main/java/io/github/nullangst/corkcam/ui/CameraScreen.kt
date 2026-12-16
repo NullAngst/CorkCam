@@ -60,6 +60,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -200,14 +201,21 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            AssistChip(onClick = { showLook = true }, label = {
-                Text(if (mode.filmColor) "${mode.label} · ${styles.get(settings.filmStyle)?.style?.displayName ?: settings.filmStyle.substringAfterLast('|')}" else mode.label, maxLines = 1)
-            })
-            AssistChip(onClick = {
-                val next = allowedModes[(allowedModes.indexOf(exposureMode) + 1) % allowedModes.size]
-                app.settings.update { it.copy(exposureMode = next) }
-            }, label = { Text(exposureMode.short) }, modifier = Modifier.semantics { contentDescription = "Exposure mode ${exposureMode.label}" })
-            Spacer(Modifier.weight(1f))
+            // The chips share whatever the icons leave, and the look chip shortens its text
+            // rather than pushing the icons off screen.
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AssistChip(onClick = { showLook = true }, modifier = Modifier.weight(1f, fill = false), label = {
+                    Text(
+                        if (mode.filmColor) "${mode.label} · ${styles.get(settings.filmStyle)?.style?.displayName ?: settings.filmStyle.substringAfterLast('|')}" else mode.label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                })
+                AssistChip(onClick = {
+                    val next = allowedModes[(allowedModes.indexOf(exposureMode) + 1) % allowedModes.size]
+                    app.settings.update { it.copy(exposureMode = next) }
+                }, label = { Text(exposureMode.short) }, modifier = Modifier.semantics { contentDescription = "Exposure mode ${exposureMode.label}" })
+            }
             if (settings.debug) Text("DBG", color = Color(0xFFE53935), style = MaterialTheme.typography.labelMedium)
             IconButton(onClick = { flash = FlashSetting.entries[(flash.ordinal + 1) % FlashSetting.entries.size] }) {
                 Icon(

@@ -1,10 +1,12 @@
 package io.github.nullangst.corkcam.core.camera
 
 import android.graphics.ImageFormat
+import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.DngCreator
 import android.media.Image
 import android.util.Size
+import java.io.File
 import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -17,13 +19,23 @@ import java.nio.ByteOrder
  */
 object DngWriter {
 
-    fun write(raw: CapturedRaw, orientation: Int, out: OutputStream) {
+    /** [scratch] holds a temporary file while a full-resolution frame is retargeted. */
+    fun write(raw: CapturedRaw, orientation: Int, out: OutputStream, scratch: File) {
         val image = raw.images.first()
-        DngCreator(raw.unit.chars, raw.result).use { dng ->
+        val chars = raw.unit.chars
+        val pixelArray = chars.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
+        val preCorrection = chars.get(CameraCharacteristics.SENSOR_INFO_PRE_CORRECTION_ACTIVE_ARRAY_SIZE)
+        val accepted = (pixelArray != null && image.width == pixelArray.width && image.height == pixelArray.height) ||
+            (preCorrection != null && image.width == preCorrection.width() && image.height == preCorrection.height())
+        if (!accepted && pixelArray != null) {
+            writeRetargeted(raw, image, pixelArray, orientation, out, scratch)
+            return
+        }
+        DngCreator(chars, raw.result).use { dng ->
             dng.setOrientation(orientation)
             if (image.format == ImageFormat.RAW10) {
                 // DngCreator only takes 16-bit samples, so RAW10 is unpacked first.
-                dng.writeByteBuffer(out, Size(image.width, image.height), unpackRaw10(image), 0)
+                dng.writeByteBuffer(out, Size(image.width, image.height), unpackRaw10(image, ByteOrder.nativeOrder()), 0)
             } else {
                 dng.writeImage(out, image)
             }
@@ -31,17 +43,54 @@ object DngWriter {
     }
 
     /**
+     * A frame bigger than the size DngCreator accepts (full-resolution RAW on
+     * a phone that doesn't officially support it): DngCreator writes the
+     * metadata around a blank frame of the accepted size, then DngRetarget
+     * swaps in the real samples.
+     */
+    private fun writeRetargeted(raw: CapturedRaw, image: Image, accepted: android.util.Size, orientation: Int, out: OutputStream, scratch: File) {
+        val template = File.createTempFile("retarget", ".dng", scratch)
+        try {
+            val blank = ByteBuffer.allocateDirect(accepted.width * accepted.height * 2)
+            template.outputStream().buffered(1 shl 20).use { t ->
+                DngCreator(raw.unit.chars, raw.result).use { dng ->
+                    dng.setOrientation(orientation)
+                    dng.writeByteBuffer(t, accepted, blank, 0)
+                }
+            }
+            java.io.RandomAccessFile(template, "r").use { f ->
+                val map = f.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, f.length())
+                val samples = if (image.format == ImageFormat.RAW10) unpackRaw10(image, DngRetarget.byteOrder(map))
+                else samplesInOrder(image, DngRetarget.byteOrder(map))
+                DngRetarget.write(map, image.width, image.height, samples, out)
+            }
+        } finally {
+            template.delete()
+        }
+    }
+
+    /** RAW_SENSOR samples, padding dropped, in [order]. */
+    private fun samplesInOrder(image: Image, order: ByteOrder): ByteBuffer {
+        val (s, stride) = samplesOf(image)
+        val out = ByteBuffer.allocateDirect(image.width * image.height * 2).order(order)
+        val sb = out.asShortBuffer()
+        for (y in 0 until image.height) sb.put(s, y * stride, image.width)
+        out.position(0)
+        return out
+    }
+
+    /**
      * RAW10 to little-endian 16-bit samples in a direct buffer, outside the
      * Java heap. RAW10 packs four pixels in five bytes: the high 8 bits of
      * each, then one byte holding the four low 2-bit pairs.
      */
-    fun unpackRaw10(image: Image): ByteBuffer {
+    fun unpackRaw10(image: Image, order: ByteOrder): ByteBuffer {
         val w = image.width
         val h = image.height
         val plane = image.planes[0]
         val src = plane.buffer
         val stride = plane.rowStride
-        val out = ByteBuffer.allocateDirect(w * h * 2).order(ByteOrder.LITTLE_ENDIAN)
+        val out = ByteBuffer.allocateDirect(w * h * 2).order(order)
         val row = ByteArray(w / 4 * 5)
         val samples = ShortArray(w)
         val sb = out.asShortBuffer()
