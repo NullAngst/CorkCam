@@ -80,13 +80,26 @@ object CaptureJob {
         }
     }
 
-    suspend fun shoot(session: CameraSession, s: ShotSettings, app: CorkCamApp = CorkCamApp.instance): Outcome {
+    /**
+     * [onSaveFailed] is called if a full-resolution frame's background save
+     * fails after this returns (the DNG is already deleted by then).
+     */
+    suspend fun shoot(session: CameraSession, s: ShotSettings, app: CorkCamApp = CorkCamApp.instance, onSaveFailed: (Throwable) -> Unit = {}): Outcome {
         val folder = DevelopQueue.storage(app) ?: error("Pick a storage folder in Settings first")
         val exposure = solve(session, s)
         val meter = session.meter.value
         val chosen = if (s.stackFrames > 1) s.stackFrames.coerceIn(Constants.STACK_MIN_FRAMES, Constants.STACK_MAX_FRAMES) else 1
         val frames = maxOf(chosen, exposure.stackFrames)
-        val raw = session.capture((exposure.seconds * 1e9).toLong(), exposure.iso, frames)
+        // Full-resolution frames save in the background; take a save slot first so
+        // a burst can't pile up more 100 MB frames than the queue allows.
+        var slot = session.path == RawPath.MAX_RES
+        if (slot) SaveQueue.reserve()
+        val raw = try {
+            session.capture((exposure.seconds * 1e9).toLong(), exposure.iso, frames)
+        } catch (e: Throwable) {
+            if (slot) SaveQueue.release()
+            throw e
+        }
         val start = System.currentTimeMillis()
         try {
             val name = Constants.RAW_FILE_PREFIX + SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
@@ -95,8 +108,11 @@ object CaptureJob {
             // and the sensor buffer only reaches back a moment.
             app.sensorLogger.logCapture(name, raw.result.get(CaptureResult.SENSOR_TIMESTAMP) ?: 0L)
             val uri = withContext(Dispatchers.IO) { folder.createDng(name) }
+            // A full-resolution frame is copied out of the camera buffer now and written later.
+            val prepared = if (slot && raw.images.size == 1) withContext(Dispatchers.IO) { DngWriter.prepareFullRes(raw) } else null
+            if (prepared == null && slot) { SaveQueue.release(); slot = false }
             // A failed write would leave an empty or partial DNG that breaks the gallery, so it goes.
-            runCatching { withContext(Dispatchers.IO) {
+            if (prepared == null) runCatching { withContext(Dispatchers.IO) {
                 app.contentResolver.openOutputStream(uri)!!.buffered(1 shl 20).use { out ->
                     if (raw.images.size > 1) {
                         val img = raw.images.first()
@@ -146,19 +162,25 @@ object CaptureJob {
                     stackFrames = raw.images.size,
                 ),
             )
-            withContext(Dispatchers.IO) { folder.writeRecipe(name, recipe) }
+            val recipeUri = withContext(Dispatchers.IO) { folder.writeRecipe(name, recipe) }
             DebugLog.log(
                 "capture",
                 "$name path=${raw.path.label} physical=${raw.unit.id} frames=${raw.images.size} " +
                     "t=${exposure.seconds}s iso=${exposure.iso} meter=${"%+.2f".format(exposure.meterOffsetEv)}EV " +
                     "grain=${"%+.2f".format(exposure.grainOffsetEv)}EV f/${"%.1f".format(exposure.simulatedAperture)} " +
-                    "dng_eq=${dngEq}mm write=${System.currentTimeMillis() - start}ms",
+                    "dng_eq=${dngEq}mm " + if (prepared != null) "copy=${System.currentTimeMillis() - start}ms, saving in background" else "write=${System.currentTimeMillis() - start}ms",
             )
-            val frame = FrameFile(name, uri, null, System.currentTimeMillis())
-            DevelopQueue.enqueueThumb(frame)
+            val frame = FrameFile(name, uri, recipeUri, System.currentTimeMillis())
+            if (prepared != null) {
+                SaveQueue.enqueue(SaveQueue.Task(frame, prepared, orientation, onSaveFailed), app)
+                slot = false // the queue owns it now
+            } else {
+                DevelopQueue.enqueueThumb(frame)
+            }
             return Outcome(frame, exposure, raw.path, ignoredCrop)
         } finally {
             raw.close()
+            if (slot) SaveQueue.release()
         }
     }
 

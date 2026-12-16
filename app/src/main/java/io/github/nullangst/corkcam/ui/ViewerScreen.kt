@@ -116,13 +116,19 @@ fun ViewerScreen(startFrame: String, onBack: () -> Unit, onEdit: (String) -> Uni
         QueueProgress(queue)
         message?.let { Text(it, color = Color.White, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)) }
 
+        // Nothing can read a DNG that's still being written.
+        // Not observable itself, but a save ending updates the frame list, which recomposes this.
+        val ready = current != null && !DevelopQueue.isSaving(current.file.name)
+        if (current != null && DevelopQueue.isSaving(current.file.name)) {
+            Text("Saving the full-resolution DNG...", color = Color.White, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
+        }
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            ViewerAction(Icons.Filled.Edit, "Edit") { current?.let { onEdit(it.file.name) } }
-            ViewerAction(Icons.Filled.FileDownload, "Export") {
+            ViewerAction(Icons.Filled.Edit, "Edit", enabled = ready) { current?.let { onEdit(it.file.name) } }
+            ViewerAction(Icons.Filled.FileDownload, "Export", enabled = ready) {
                 current?.let { DevelopQueue.enqueueExport(it.file); message = "Exporting ${it.file.name}" }
             }
             Box(contentAlignment = Alignment.Center) {
-                ViewerAction(Icons.Filled.Share, "Share", enabled = !sharing) {
+                ViewerAction(Icons.Filled.Share, "Share", enabled = !sharing && ready) {
                     val item = current ?: return@ViewerAction
                     sharing = true
                     message = "Getting ${item.file.name} ready to share"
@@ -164,8 +170,9 @@ private fun ZoomablePage(item: FrameItem, active: Boolean, onZoomed: (Boolean) -
         value = item.thumb?.let { ThumbLoader.load(it) }
     }
     // Only the page on screen and its neighbours develop; the pager composes neighbours.
+    // A frame still saving has a partial DNG, so it waits; the thumbnail landing re-runs this.
     val sharp by produceState<ViewerImage?>(null, item.file.name, item.thumb) {
-        value = runCatching { ViewerImages.load(item.file) }.getOrNull()
+        value = if (DevelopQueue.isSaving(item.file.name)) null else runCatching { ViewerImages.load(item.file) }.getOrNull()
     }
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
