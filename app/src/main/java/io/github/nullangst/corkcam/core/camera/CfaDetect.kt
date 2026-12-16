@@ -30,11 +30,19 @@ object CfaDetect {
         val redBlueConfidence: Double,
         val siteMeans: DoubleArray,
         val whitePointSpread: Double = 1.0,
+        /**
+         * Neighbour difference across 2x2 block edges over the difference
+         * inside blocks. About 1 for Bayer data, where every neighbour is
+         * another color; well above 1 for quad-Bayer, where a block's four
+         * pixels share a color.
+         */
+        val quadScore: Double = 1.0,
     ) {
+        val quad: Boolean get() = quadScore > 1.5
         val confident: Boolean get() = greenConfidence > 1.15 && redBlueConfidence > 0.5 && whitePointSpread > 0.15
         override fun toString() =
             "pattern=${pattern.joinToString("") { "RGB"[it.toInt()].toString() }} green=${"%.2f".format(greenConfidence)} " +
-                "redblue=${"%.2f".format(redBlueConfidence)} spread=${"%.2f".format(whitePointSpread)} means=${siteMeans.joinToString(",") { "%.1f".format(it) }}"
+                "quad=${"%.2f".format(quadScore)} redblue=${"%.2f".format(redBlueConfidence)} spread=${"%.2f".format(whitePointSpread)} means=${siteMeans.joinToString(",") { "%.1f".format(it) }}"
     }
 
     /**
@@ -46,6 +54,8 @@ object CfaDetect {
         val sb = samples.duplicate().order(samples.order()).also { it.position(0) }.asShortBuffer()
         val sums = DoubleArray(4)
         var n = 0
+        var inside = 0.0
+        var across = 0.0
         val step = 16
         // The middle 60% of the frame, every 16th block: plenty of samples, a few milliseconds.
         val y0 = (height * 0.2).toInt() and 1.inv()
@@ -54,20 +64,27 @@ object CfaDetect {
         val x1 = (width * 0.8).toInt()
         val clip = white * 0.9f
         var y = y0
-        while (y + 1 < y1) {
+        while (y + 2 < y1) {
             var x = x0
-            while (x + 1 < x1) {
+            while (x + 2 < x1) {
                 val v = FloatArray(4) { i -> (sb.get((y + (i shr 1)) * width + x + (i and 1)).toInt() and 0xffff).toFloat() }
                 if (v.all { it < clip } && v.any { it > black + 4 }) {
                     for (i in 0 until 4) sums[i] += (v[i] - black).coerceAtLeast(0f)
                     n++
+                    // Pairs inside this 2x2 block, and pairs reaching into the next block right and below.
+                    val right = (sb.get(y * width + x + 2).toInt() and 0xffff).toFloat()
+                    val below = (sb.get((y + 2) * width + x).toInt() and 0xffff).toFloat()
+                    inside += kotlin.math.abs(v[0] - v[1]) + kotlin.math.abs(v[0] - v[2])
+                    across += kotlin.math.abs(v[1] - right) + kotlin.math.abs(v[2] - below)
                 }
                 x += step
             }
             y += step
         }
         val means = DoubleArray(4) { if (n == 0) 0.0 else sums[it] / n }
-        return decide(means, neutral)
+        val quadScore = across / inside.coerceAtLeast(1e-6)
+        val r = decide(means, neutral)
+        return Result(r.pattern, r.greenConfidence, r.redBlueConfidence, r.siteMeans, r.whitePointSpread, quadScore)
     }
 
     /** The decision on site means, separate for testing. */
