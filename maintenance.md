@@ -6,7 +6,7 @@ A check every couple of months. It takes about an hour, most of it on the phone.
 
 1. Open the Dependabot pull requests. Merge the ones whose checks pass.
 2. If a Gradle plugin or Kotlin update fails the build, read the error annotations on the checks run, fix, and merge.
-3. Check `gradle/wrapper/gradle-wrapper.properties` against the latest Gradle release that the current Android Gradle Plugin supports, since Dependabot doesn't bump the wrapper.
+3. AGP, Kotlin and the Gradle wrapper come in one grouped pull request. Merge it whole or not at all: a new wrapper with an old AGP (or the reverse) breaks every build.
 
 ## 2. Android and Camera2
 

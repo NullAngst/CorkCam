@@ -1,5 +1,5 @@
 [versions]
-agp = "8.12.0"
+agp = "9.5.3"
 kotlin = "2.5.0"
 composeBom = "2025.08.00"
 activityCompose = "1.10.1"
@@ -8,7 +8,7 @@ lifecycle = "2.9.2"
 exifinterface = "1.4.1"
 documentfile = "1.1.0"
 junit = "4.13.2"
-orgJson = "20240303"
+orgJson = "20260814"
 coroutines = "1.11.0"
 
 [libraries]
@@ -31,5 +31,4 @@ kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
