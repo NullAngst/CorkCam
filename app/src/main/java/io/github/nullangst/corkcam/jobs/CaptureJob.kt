@@ -102,7 +102,7 @@ object CaptureJob {
                         val merged = StackMerge.merge(samples.map { it.first }, img.width, img.height, samples.first().second, black, white)
                         DngWriter.writeMerged(raw, merged, img.width, img.height, orientation, out)
                     } else {
-                        DngWriter.write(raw, orientation, out)
+                        DngWriter.write(raw, orientation, out, app.cacheDir)
                     }
                 }
             }
