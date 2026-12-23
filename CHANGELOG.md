@@ -2,7 +2,7 @@
 
 Format: [Better Changelogs](https://github.com/NullAngst/Better_Changelogs)
 
-## 2026.12.23 - Code review fixes, build fix
+## 2026.12.23 - v0.7.0 - Code review fixes, build fix
 
 * Fixed builds failing after the AndroidX and Compose updates: the app now compiles against Android SDK 37.1. It still targets SDK 36.
 * Fixed a lens change during a capture being able to reconfigure the camera mid-shot.
