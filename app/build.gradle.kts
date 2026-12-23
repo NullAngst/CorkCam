@@ -17,7 +17,9 @@ fun versionCodeFor(name: String): Int {
 
 android {
     namespace = "io.github.nullangst.corkcam"
-    compileSdk = 36
+    // Current AndroidX releases need compileSdk 37 (Android 17). targetSdk stays at 36
+    // until the app has been checked against Android 17's behavior changes.
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "io.github.nullangst.corkcam"
