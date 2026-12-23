@@ -20,6 +20,18 @@ class DevelopQueueService : Service() {
     private var watcher: Job? = null
     @Volatile private var lastStartId = 0
 
+    override fun onCreate() {
+        super.onCreate()
+        running = true
+    }
+
+    /** Stops unless a newer start is on its way, keeping [running] in step either way. */
+    private fun stopIfIdle(startId: Int) {
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        running = false
+        if (!stopSelfResult(startId)) running = true
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Always first: every startForegroundService must be answered with startForeground.
         startForeground(NOTIFICATION_ID, build(DevelopQueue.status.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -27,8 +39,7 @@ class DevelopQueueService : Service() {
         DevelopQueue.start()
         // The work may already be done (a quick thumbnail); the watcher only hears about changes.
         if (!DevelopQueue.status.value.busy) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelfResult(startId)
+            stopIfIdle(startId)
             return START_NOT_STICKY
         }
         if (watcher == null) {
@@ -41,8 +52,7 @@ class DevelopQueueService : Service() {
                     } else {
                         // Idle: stop, unless a newer start is already on its way (stopSelfResult
                         // with the last start id leaves the service running in that case).
-                        stopForeground(STOP_FOREGROUND_REMOVE)
-                        stopSelfResult(lastStartId)
+                        stopIfIdle(lastStartId)
                     }
                 }
             }
@@ -51,6 +61,7 @@ class DevelopQueueService : Service() {
     }
 
     override fun onDestroy() {
+        running = false
         watcher?.cancel()
         watcher = null
         super.onDestroy()
@@ -70,6 +81,10 @@ class DevelopQueueService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        /** Whether the service exists, so the queue only starts it when it has to. */
+        @Volatile var running = false
+            private set
+
         private const val NOTIFICATION_ID = 1
     }
 }

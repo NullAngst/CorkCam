@@ -1,6 +1,5 @@
 package io.github.nullangst.corkcam.jobs
 
-import android.graphics.Bitmap
 import android.graphics.ColorSpace
 import io.github.nullangst.corkcam.BuildConfig
 import io.github.nullangst.corkcam.CorkCamApp
@@ -50,39 +49,51 @@ object ExportJob {
             val h = dev.texture.height
             if (s.exportPng) {
                 val uri = folder.createExport(folder.png, "$base.png", "image/png")
-                val enc = OutputEncode.encode(dev.texture, s.outputSpace, eightBit = false)
-                app.contentResolver.openOutputStream(uri)!!.buffered(1 shl 20).use { out ->
-                    val png = PngExport(out, w, h, s.pngSixteenBit, p3, ExifBuilder.build(meta), XmpBuilder.build(meta))
-                    var y = 0
-                    while (y < h) {
-                        val rows = minOf(STRIP, h - y)
-                        png.writeRows(OutputEncode.readRows16(enc, y, rows), rows)
-                        y += rows
+                writeOrDelete(app, uri) {
+                    val enc = OutputEncode.encode(dev.texture, s.outputSpace, eightBit = false)
+                    try {
+                        app.contentResolver.openOutputStream(uri)!!.buffered(1 shl 20).use { out ->
+                            val png = PngExport(out, w, h, s.pngSixteenBit, p3, ExifBuilder.build(meta), XmpBuilder.build(meta))
+                            var y = 0
+                            while (y < h) {
+                                val rows = minOf(STRIP, h - y)
+                                png.writeRows(OutputEncode.readRows16(enc, y, rows), rows)
+                                y += rows
+                            }
+                            png.finish()
+                        }
+                    } finally {
+                        enc.release()
                     }
-                    png.finish()
                 }
-                enc.release()
                 DebugLog.log("export", "PNG $base.png ${w}x$h ${if (s.pngSixteenBit) 16 else 8}-bit ${s.outputSpace}")
             }
             if (s.exportJpg) {
                 val uri = folder.createExport(folder.jpg, "$base.jpg", "image/jpeg")
-                val enc = OutputEncode.encode(dev.texture, s.outputSpace, eightBit = true)
-                val srgb = OutputEncode.toBitmap(enc)
-                enc.release()
-                val bmp = if (p3) {
-                    // Same pixels, tagged as Display P3 so the encoder embeds the P3 profile.
-                    Bitmap.createBitmap(srgb.width, srgb.height, Bitmap.Config.ARGB_8888, false, ColorSpace.get(ColorSpace.Named.DISPLAY_P3)).also {
-                        val px = IntArray(srgb.width * srgb.height)
-                        srgb.getPixels(px, 0, srgb.width, 0, 0, srgb.width, srgb.height)
-                        it.setPixels(px, 0, srgb.width, 0, 0, srgb.width, srgb.height)
-                        srgb.recycle()
+                writeOrDelete(app, uri) {
+                    val enc = OutputEncode.encode(dev.texture, s.outputSpace, eightBit = true)
+                    val bmp = try { OutputEncode.toBitmap(enc) } finally { enc.release() }
+                    try {
+                        // Same pixels, tagged as Display P3 so the encoder embeds the P3 profile.
+                        if (p3) bmp.setColorSpace(ColorSpace.get(ColorSpace.Named.DISPLAY_P3))
+                        app.contentResolver.openOutputStream(uri)!!.use { JpgExport.write(bmp, s.jpgQuality, it) }
+                    } finally {
+                        bmp.recycle()
                     }
-                } else srgb
-                app.contentResolver.openOutputStream(uri)!!.use { JpgExport.write(bmp, s.jpgQuality, it) }
-                bmp.recycle()
-                app.contentResolver.openFileDescriptor(uri, "rw")?.use { JpgExport.addMetadata(it, meta) }
+                    app.contentResolver.openFileDescriptor(uri, "rw")?.use { JpgExport.addMetadata(it, meta) }
+                }
                 DebugLog.log("export", "JPG $base.jpg ${w}x$h q${s.jpgQuality} ${s.outputSpace}")
             }
+        }
+    }
+
+    /** Runs [write]; if it fails, the half-written export goes so it can't pass for a finished one. */
+    private inline fun writeOrDelete(app: CorkCamApp, uri: android.net.Uri, write: () -> Unit) {
+        try {
+            write()
+        } catch (e: Throwable) {
+            runCatching { android.provider.DocumentsContract.deleteDocument(app.contentResolver, uri) }
+            throw e
         }
     }
 

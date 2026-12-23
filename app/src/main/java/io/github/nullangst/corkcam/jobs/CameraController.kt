@@ -48,11 +48,16 @@ class CameraController(private val app: CorkCamApp = CorkCamApp.instance) {
     private var surface: Surface? = null
     private val lock = Mutex()
     private val pathMemory = RawPathMemory(app)
-    private val failedPaths = pathMemory.load().toMutableSet()
+    // Written from the camera coroutine and from the save thread's failure callback.
+    private val failedPaths: MutableSet<RawPath> = java.util.Collections.synchronizedSet(pathMemory.load().toMutableSet())
+    /** Bumped whenever the camera closes, so a shot cut off by leaving the screen isn't blamed on its RAW path. */
+    @Volatile private var generation = 0
+    /** True between a successful start and stop: whether reopening the camera is wanted at all. */
+    @Volatile private var running = false
 
     private fun markFailed(path: RawPath) {
         failedPaths += path
-        pathMemory.save(failedPaths)
+        pathMemory.save(synchronized(failedPaths) { failedPaths.toSet() })
         DebugLog.log("camera", "RAW path ${path.label} doesn't work here; skipping it from now on")
     }
 
@@ -117,6 +122,7 @@ class CameraController(private val app: CorkCamApp = CorkCamApp.instance) {
             s.updatePreview(settings.copy(zoomRatio = s.cameras.zoomFor(focal)))
             orientation.enable()
             app.sensorLogger.start()
+            running = true
             publish(s.cameras, focal, path)
         }.onFailure {
             DebugLog.error("camera", "could not start the camera", it)
@@ -143,17 +149,24 @@ class CameraController(private val app: CorkCamApp = CorkCamApp.instance) {
     suspend fun shoot(shot: ShotSettings): Result<CaptureJob.Outcome> {
         val s = session ?: return Result.failure(IllegalStateException("camera not ready"))
         _status.value = _status.value.copy(shooting = true, message = null)
+        val startedIn = generation
         val result = runCatching {
-            CaptureJob.shoot(s, shot, app, onSaveFailed = { e ->
-                // A full-resolution save failed after the shutter came back: fall back like a failed shot.
-                app.scope.launch {
-                    DebugLog.error("capture", "background save failed on ${RawPath.MAX_RES.label}", e)
-                    markFailed(RawPath.MAX_RES)
-                    lock.withLock { surface?.let { surf -> runCatching { openWithFallback(s, surf, shot.framedFocalMm) } } }
-                    publish(s.cameras, shot.framedFocalMm, s.path)
-                    _status.value = _status.value.copy(message = "Saving a 50 MP frame failed; switched to ${s.path.label}. That shot was lost.")
-                }
-            })
+            // Under the lock, so a lens change can't reconfigure the session mid-capture.
+            lock.withLock {
+                CaptureJob.shoot(s, shot, app, onSaveFailed = { e ->
+                    // A full-resolution save failed after the shutter came back: fall back like a failed shot.
+                    app.scope.launch {
+                        DebugLog.error("capture", "background save failed on ${RawPath.MAX_RES.label}", e)
+                        markFailed(RawPath.MAX_RES)
+                        // Only reconfigure a camera that's still running; not one the user has left.
+                        if (running && session === s) {
+                            lock.withLock { surface?.let { surf -> runCatching { openWithFallback(s, surf, shot.framedFocalMm) } } }
+                            publish(s.cameras, shot.framedFocalMm, s.path)
+                        }
+                        _status.value = _status.value.copy(message = "Saving a 50 MP frame failed; 50 MP is off for this phone now. That shot was lost.")
+                    }
+                })
+            }
         }
         result.onSuccess { o ->
             _status.value = _status.value.copy(shooting = false, lastExposure = o.exposure)
@@ -174,7 +187,10 @@ class CameraController(private val app: CorkCamApp = CorkCamApp.instance) {
         result.onFailure { e ->
             DebugLog.error("capture", "shot failed on path ${s.path.label}", e)
             val path = s.path
-            if (path == RawPath.CROPPED || path == RawPath.MAX_RES) {
+            if (generation != startedIn || !running) {
+                // The camera closed during the shot (the app went to the background): not the RAW path's fault.
+                _status.value = _status.value.copy(shooting = false, message = "The shot was interrupted.")
+            } else if (path == RawPath.CROPPED || path == RawPath.MAX_RES) {
                 // This path doesn't work on this phone: fall back for the rest of the session.
                 markFailed(path)
                 lock.withLock {
@@ -205,6 +221,8 @@ class CameraController(private val app: CorkCamApp = CorkCamApp.instance) {
     }
 
     fun stop() {
+        running = false
+        generation++
         orientation.disable()
         app.sensorLogger.stop()
         session?.close()

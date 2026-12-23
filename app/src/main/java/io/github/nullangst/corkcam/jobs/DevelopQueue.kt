@@ -61,7 +61,7 @@ object DevelopQueue {
     val frames: StateFlow<List<FrameItem>> = _frames
     private val _status = MutableStateFlow(QueueStatus())
     val status: StateFlow<QueueStatus> = _status
-    private var started = false
+    @Volatile private var started = false
     /** Frames with a thumbnail job waiting, so a rescan doesn't queue them twice. */
     private val queuedThumbs = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     private val exportFile by lazy { ExportQueueFile(File(CorkCamApp.instance.filesDir, "export_queue.txt")) }
@@ -78,8 +78,11 @@ object DevelopQueue {
     }
 
     fun start(app: CorkCamApp = CorkCamApp.instance) {
-        if (started) return
-        started = true
+        // Called from the main thread, the camera coroutine and the save thread: one consumer only.
+        synchronized(this) {
+            if (started) return
+            started = true
+        }
         app.scope.launch {
             for (job in jobs) {
                 // Removed before it develops, so a recipe change queued meanwhile runs again.
@@ -100,6 +103,18 @@ object DevelopQueue {
                 // could land before it called startForeground, which Android treats as a crash.
             }
         }
+    }
+
+    /**
+     * Starts the foreground service unless it's already running. Android 12+
+     * refuses to start one from the background (a background save finishing
+     * after the user left the app), and that refusal is an exception that
+     * would crash the app; the work still runs, just without the service.
+     */
+    private fun ensureService(app: CorkCamApp) {
+        if (DevelopQueueService.running) return
+        runCatching { app.startForegroundService(Intent(app, DevelopQueueService::class.java)) }
+            .onFailure { DebugLog.error("queue", "could not start the background service", it) }
     }
 
     /** Counts one job done; an idle queue starts its next batch from zero. */
@@ -123,7 +138,7 @@ object DevelopQueue {
             if (list.any { it.file.name == frame.name }) list else listOf(FrameItem(frame, thumb = null, pending = true)) + list
         }
         _status.update { it.copy(saving = it.saving + 1, batchTotal = it.batchTotal + 1, current = "Saving ${frame.name}", lastError = null) }
-        app.startForegroundService(Intent(app, DevelopQueueService::class.java))
+        ensureService(app)
     }
 
     /** A background save finished; [error] is null on success, which queues the thumbnail. */
@@ -176,7 +191,7 @@ object DevelopQueue {
         }
         if (!fresh) return
         _status.update { it.copy(developing = it.developing + 1, batchTotal = it.batchTotal + 1, lastError = null) }
-        app.startForegroundService(Intent(app, DevelopQueueService::class.java))
+        ensureService(app)
         jobs.trySend(Job.Thumb(frame))
     }
 
@@ -200,7 +215,7 @@ object DevelopQueue {
         if (persist) runCatching { exportFile.add(frame.name) }
         start(app)
         _status.update { it.copy(exporting = it.exporting + 1, batchTotal = it.batchTotal + 1, lastError = null) }
-        app.startForegroundService(Intent(app, DevelopQueueService::class.java))
+        ensureService(app)
         jobs.trySend(Job.Export(frame))
     }
 
