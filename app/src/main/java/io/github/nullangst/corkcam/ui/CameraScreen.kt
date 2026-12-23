@@ -279,7 +279,8 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
                         append(shutterLabel(e.seconds)).append("   ISO ").append(e.iso)
                         if (mode.lens || body != null) append("   f/").append("%.1f".format(e.simulatedAperture))
                         e.warning?.let { append("   ").append(if (it == "over") "OVER" else "UNDER") }
-                        if (e.stackFrames > 1 && !settings.stackEnabled) append("   STACK ").append(e.stackFrames)
+                        // 50 MP never stacks (several frames that size don't fit in memory).
+                        if (e.stackFrames > 1 && !settings.stackEnabled && status.path != RawPath.MAX_RES) append("   STACK ").append(e.stackFrames)
                     }
                     Text(readout, color = Color.White, style = MaterialTheme.typography.titleSmall, modifier = Modifier.background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
                 }

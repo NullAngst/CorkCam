@@ -2,11 +2,14 @@
 
 A check every couple of months. It takes about an hour, most of it on the phone.
 
+Last checked: not yet
+
 ## 1. Dependencies
 
 1. Open the Dependabot pull requests. Merge the ones whose checks pass.
 2. If a Gradle plugin or Kotlin update fails the build, read the error annotations on the checks run, fix, and merge.
 3. AGP, Kotlin and the Gradle wrapper come in one grouped pull request. Merge it whole or not at all: a new wrapper with an old AGP (or the reverse) breaks every build.
+4. If an AndroidX or Compose update fails `checkDebugAarMetadata` with "requires ... to compile against version X or later", raise `compileSdk` in `app/build.gradle.kts` to X. A version like 37.1 is written as `release(37) { minorApiLevel = 1 }`. A passing check run means it worked.
 
 ## 2. Android and Camera2
 
@@ -34,4 +37,4 @@ A check every couple of months. It takes about an hour, most of it on the phone.
 
 ## 5. Release
 
-If anything changed, add an entry to `changes.md` and follow "Making a release" in the README. Releases bump the minor version (1.5.0 to 1.6.0); after x.9.0 comes the next major.
+If anything changed, add an entry to `CHANGELOG.md` ([Better Changelogs](https://github.com/NullAngst/Better_Changelogs) format), follow "Making a release" in the README, and change the "Last checked" date at the top. Releases bump the minor version (1.5.0 to 1.6.0); after x.9.0 comes the next major.
