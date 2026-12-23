@@ -79,7 +79,7 @@ object GalleryActions {
         val folder = DevelopQueue.storage(app) ?: return@withContext
         for (f in frames) {
             val own = folder.readRecipe(f) ?: Recipe()
-            folder.writeRecipe(f.name, src.copy(capture = own.capture, crop = own.crop, rotationDeg = own.rotationDeg, grainOffsetEv = own.grainOffsetEv, simulatedAperture = own.simulatedAperture))
+            folder.writeRecipe(f.name, src.copy(capture = own.capture, crop = own.crop, rotationDeg = own.rotationDeg, grainOffsetEv = own.grainOffsetEv, simulatedAperture = own.simulatedAperture), f.recipe)
             DevelopQueue.enqueueThumb(f)
         }
     }

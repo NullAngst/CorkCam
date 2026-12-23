@@ -13,7 +13,7 @@ trap 'rm -f -- "$tmp"' EXIT
 # failed tests and the Gradle failure summary are kept too.
 LC_ALL=C grep -E '^e: |error:|ERROR:|: Error: |FAILED|What went wrong|Exception|expected:<' -- "$log" >"$tmp" || true
 # AAR metadata failures list each problem on its own numbered line under the summary.
-LC_ALL=C grep -E "Dependency '[^']+' requires|is not compatible with|requires .* or later" -- "$log" >>"$tmp" || true
+LC_ALL=C grep -A3 -E "^ +1\. +Dependency '" -- "$log" | head -n 8 >>"$tmp" || true
 # Lint prints the first error a few lines after its summary, as "file:line: Error: message [Id]".
 LC_ALL=C grep -A6 -m1 -- 'First failure:' "$log" >>"$tmp" || true
 

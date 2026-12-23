@@ -38,21 +38,20 @@ class StorageFolder(private val context: Context, treeUri: Uri) {
      * once they're a minute old, so one that's still being written is spared.
      */
     fun frames(): List<FrameFile> {
-        val files = raw.listFiles()
-        val recipes = files.filter { it.name?.endsWith(Constants.RECIPE_EXTENSION) == true }.associateBy { it.name!!.substringBeforeLast('.') }
-        val dngs = files.filter { it.name?.lowercase()?.endsWith(".dng") == true }
+        val files = DocumentListing.children(resolver, raw)
+        val recipes = files.filter { it.name.endsWith(Constants.RECIPE_EXTENSION) }.associateBy { it.name.substringBeforeLast('.') }
+        val dngs = files.filter { it.name.lowercase().endsWith(".dng") }
         val now = System.currentTimeMillis()
-        dngs.filter { it.length() == 0L && now - it.lastModified() > 60_000 }.forEach { f ->
-            if (f.delete()) {
-                val base = f.name?.substringBeforeLast('.')
-                recipes[base]?.delete()
+        dngs.filter { it.size == 0L && now - it.lastModified > 60_000 }.forEach { f ->
+            if (DocumentListing.delete(resolver, f.uri)) {
+                recipes[f.name.substringBeforeLast('.')]?.let { DocumentListing.delete(resolver, it.uri) }
                 io.github.nullangst.corkcam.core.debug.DebugLog.log("storage", "deleted empty ${f.name}")
             }
         }
-        return dngs.filter { it.length() > 0L }
+        return dngs.filter { it.size > 0L }
             .map { f ->
-                val base = f.name!!.substringBeforeLast('.')
-                FrameFile(base, f.uri, recipes[base]?.uri, f.lastModified())
+                val base = f.name.substringBeforeLast('.')
+                FrameFile(base, f.uri, recipes[base]?.uri, f.lastModified)
             }
             .sortedByDescending { it.lastModified }
     }
@@ -67,13 +66,19 @@ class StorageFolder(private val context: Context, treeUri: Uri) {
         }.getOrNull()
     }
 
-    /** Writes the recipe next to the DNG and returns where it is. */
-    fun writeRecipe(baseName: String, recipe: Recipe): Uri {
+    /**
+     * Writes the recipe next to the DNG and returns where it is. Pass
+     * [existing] when the recipe's location is known (the frame's recipe) to
+     * skip looking it up.
+     */
+    fun writeRecipe(baseName: String, recipe: Recipe, existing: Uri? = null): Uri {
         val name = baseName + Constants.RECIPE_EXTENSION
-        val file = raw.findFile(name) ?: raw.createFile("application/json", name)
+        val target = existing
+            ?: DocumentListing.children(resolver, raw).firstOrNull { it.name == name }?.uri
+            ?: raw.createFile("application/json", name)?.uri
             ?: throw IllegalStateException("could not create $name")
-        resolver.openOutputStream(file.uri, "wt")!!.use { it.write(RecipeSchema.toJson(recipe).toByteArray()) }
-        return file.uri
+        resolver.openOutputStream(target, "wt")!!.use { it.write(RecipeSchema.toJson(recipe).toByteArray()) }
+        return target
     }
 
     fun delete(frame: FrameFile) {
@@ -90,20 +95,22 @@ class StorageFolder(private val context: Context, treeUri: Uri) {
         val names = bases.flatMap { listOf("$it.png", "$it.jpg") }.toSet()
         var n = 0
         for (dir in listOf(png, jpg)) {
-            dir.listFiles().filter { it.name in names }.forEach { if (it.delete()) n++ }
+            DocumentListing.children(resolver, dir).filter { it.name in names }.forEach { if (DocumentListing.delete(resolver, it.uri)) n++ }
         }
         return n
     }
 
     /** Existing exports with these base names, JPG first since it's the one to share. */
-    fun findExports(bases: Collection<String>): List<DocumentFile> {
+    fun findExports(bases: Collection<String>): List<DocumentEntry> {
         val names = bases.toSet()
-        fun matches(f: DocumentFile, ext: String) = f.name?.let { it.endsWith(ext) && it.removeSuffix(ext) in names } == true
-        return jpg.listFiles().filter { matches(it, ".jpg") } + png.listFiles().filter { matches(it, ".png") }
+        fun matches(f: DocumentEntry, ext: String) = f.name.endsWith(ext) && f.name.removeSuffix(ext) in names
+        return DocumentListing.children(resolver, jpg).filter { matches(it, ".jpg") } +
+            DocumentListing.children(resolver, png).filter { matches(it, ".png") }
     }
 
+    /** A fresh export file, replacing one with the same name. */
     fun createExport(folder: DocumentFile, name: String, mime: String): Uri {
-        folder.findFile(name)?.delete()
+        DocumentListing.children(resolver, folder).filter { it.name == name }.forEach { DocumentListing.delete(resolver, it.uri) }
         return folder.createFile(mime, name)?.uri ?: throw IllegalStateException("could not create $name")
     }
 }
