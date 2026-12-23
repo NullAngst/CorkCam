@@ -123,7 +123,7 @@ class EditSession(val frame: FrameFile, private val app: CorkCamApp = CorkCamApp
     suspend fun save() {
         if (_recipe.value == savedRecipe) return
         val folder = DevelopQueue.storage(app) ?: return
-        withContext(Dispatchers.IO) { folder.writeRecipe(frame.name, _recipe.value) }
+        withContext(Dispatchers.IO) { folder.writeRecipe(frame.name, _recipe.value, frame.recipe) }
         DevelopQueue.enqueueThumb(frame)
         savedRecipe = _recipe.value
         shotRecipe = _recipe.value

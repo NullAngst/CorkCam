@@ -17,7 +17,13 @@ fun versionCodeFor(name: String): Int {
 
 android {
     namespace = "io.github.nullangst.corkcam"
-    compileSdk = 36
+    // Current AndroidX releases (Compose 1.13) need compileSdk 37.1, a minor SDK level.
+    // targetSdk stays at 36 until the app has been checked against Android 17's behavior changes.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "io.github.nullangst.corkcam"

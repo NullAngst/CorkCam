@@ -83,12 +83,18 @@ bash ./gradlew assembleDebug
 
 ## Making a release
 
-1. Go to Releases, draft a new release, create a new tag there (like `v1.2.0`), and publish it.
-2. Go to Actions, click the **Build release** workflow, click **Run workflow**.
-3. Under "Use workflow from", pick that tag, and run it.
-4. The workflow builds a signed APK from the tag and attaches it to that release. Running it again on the same tag replaces the file.
+1. Add the version to the newest entry in `CHANGELOG.md` (like `## 2027.01.10 - v1.2.0 - Description`).
+2. Go to Releases, draft a new release, create a new tag there matching that version (like `v1.2.0`). Title it with the entry's header minus the date, paste in the entry's notes (plus any entries below it without a version, down to the previous release), and publish it.
+3. Go to Actions, click the **Build release** workflow, click **Run workflow**.
+4. Under "Use workflow from", pick that tag, and run it.
+5. The workflow builds a signed APK from the tag and attaches it to that release. Running it again on the same tag replaces the file.
 
 The workflow refuses to run on a branch, or when no release exists for the tag yet. Each APK gets a signed SLSA build provenance attestation. It needs these repo secrets: `KEYSTORE_BASE64` (the keystore file, base64-encoded), `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`.
+
+## More
+
+* [CHANGELOG.md](CHANGELOG.md): what changed in each update
+* [maintenance.md](maintenance.md): what to check every couple of months
 
 ## License
 

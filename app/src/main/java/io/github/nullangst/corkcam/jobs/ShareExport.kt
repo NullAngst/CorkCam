@@ -32,9 +32,9 @@ object ShareExport {
         val timestamp = folder.readRecipe(frame)?.capture?.timestamp?.takeIf { it > 0 } ?: frame.lastModified
         val found = folder.findExports(listOf(ExportNames.base(frame.name), ExportNames.legacyBase(timestamp)))
         // Prefer the new name over a legacy one, which could belong to another frame shot that second.
-        val best = found.sortedBy { if (it.name?.startsWith(ExportNames.base(frame.name)) == true) 0 else 1 }.firstOrNull()
+        val best = found.sortedBy { if (it.name.startsWith(ExportNames.base(frame.name))) 0 else 1 }.firstOrNull()
             ?: return@withContext null
-        Shareable(best.uri, if (best.name!!.endsWith(".jpg")) "image/jpeg" else "image/png")
+        Shareable(best.uri, if (best.name.endsWith(".jpg")) "image/jpeg" else "image/png")
     }
 
     /** The share sheet for [s]. The receiving app gets read access to that one file only. */

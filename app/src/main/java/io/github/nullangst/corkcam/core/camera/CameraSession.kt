@@ -190,8 +190,9 @@ class CameraSession(private val manager: CameraManager, val cameras: RearCameras
 
         if (flash) precapture(dev, s)
 
-        val template = if (path == RawPath.MAX_RES) CameraDevice.TEMPLATE_STILL_CAPTURE else CameraDevice.TEMPLATE_STILL_CAPTURE
-        val b = dev.createCaptureRequest(template)
+        // Frames a timed-out shot left in the reader would otherwise be taken as this shot's.
+        drain(reader)
+        val b = dev.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE)
         b.addTarget(reader.surface)
         if (flash) {
             ManualControls.apply(b, previewSettings, cameras.main.activeArray)
@@ -217,7 +218,16 @@ class CameraSession(private val manager: CameraManager, val cameras: RearCameras
         val gotImages = CompletableDeferred<Unit>()
         val gotResult = CompletableDeferred<TotalCaptureResult>()
         reader.setOnImageAvailableListener({ r ->
-            r.acquireNextImage()?.let { synchronized(images) { images += it; if (images.size == n) gotImages.complete(Unit) } }
+            // Throwing here would crash the camera thread (for example when the reader is full).
+            val img = runCatching { r.acquireNextImage() }.getOrNull() ?: return@setOnImageAvailableListener
+            synchronized(images) {
+                if (images.size < n) {
+                    images += img
+                    if (images.size == n) gotImages.complete(Unit)
+                } else {
+                    img.close()
+                }
+            }
         }, handler)
         val callback = object : CameraCaptureSession.CaptureCallback() {
             override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
@@ -236,6 +246,10 @@ class CameraSession(private val manager: CameraManager, val cameras: RearCameras
                 gotImages.await()
                 r
             }
+        } catch (e: Throwable) {
+            // A failed or timed-out shot gives its frames back, or the reader runs out of buffers.
+            synchronized(images) { images.forEach { runCatching { it.close() } }; images.clear() }
+            throw e
         } finally {
             reader.setOnImageAvailableListener(null, null)
             startPreview()
@@ -243,6 +257,14 @@ class CameraSession(private val manager: CameraManager, val cameras: RearCameras
         CameraDump.result("still", result)
         val unit = cameras.unit(result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID))
         return CapturedRaw(synchronized(images) { images.toList() }, result, unit, path)
+    }
+
+    /** Closes any frames waiting in the reader. */
+    private fun drain(reader: ImageReader) {
+        while (true) {
+            val img = runCatching { reader.acquireNextImage() }.getOrNull() ?: return
+            img.close()
+        }
     }
 
     private suspend fun precapture(dev: CameraDevice, s: CameraCaptureSession) {

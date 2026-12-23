@@ -82,6 +82,7 @@ import io.github.nullangst.corkcam.jobs.LevelSensor
 import io.github.nullangst.corkcam.jobs.ShotSettings
 import io.github.nullangst.corkcam.jobs.ThumbLoader
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -184,13 +185,25 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { glView.value?.onResume() }
 
+    // Set on the press itself: status.shooting only turns on once the capture coroutine
+    // runs, so a quick double tap could otherwise start two captures.
+    var pressed by remember { mutableStateOf(false) }
     fun press() {
-        if (status.shooting || countdown > 0) return
+        if (pressed || status.shooting || countdown > 0) return
+        pressed = true
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         scope.launch {
-            for (s in timer downTo 1) { countdown = s; delay(1000) }
-            countdown = 0
-            controller.shoot(shot())
+            try {
+                for (s in timer downTo 1) { countdown = s; delay(1000) }
+                countdown = 0
+                val settingsNow = shot()
+                // The shot itself runs on the app's scope, so leaving the screen mid-save
+                // doesn't cancel writing a frame that's already been captured.
+                app.scope.async { controller.shoot(settingsNow) }.await()
+            } finally {
+                countdown = 0
+                pressed = false
+            }
         }
     }
 
@@ -266,7 +279,8 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
                         append(shutterLabel(e.seconds)).append("   ISO ").append(e.iso)
                         if (mode.lens || body != null) append("   f/").append("%.1f".format(e.simulatedAperture))
                         e.warning?.let { append("   ").append(if (it == "over") "OVER" else "UNDER") }
-                        if (e.stackFrames > 1 && !settings.stackEnabled) append("   STACK ").append(e.stackFrames)
+                        // 50 MP never stacks (several frames that size don't fit in memory).
+                        if (e.stackFrames > 1 && !settings.stackEnabled && status.path != RawPath.MAX_RES) append("   STACK ").append(e.stackFrames)
                     }
                     Text(readout, color = Color.White, style = MaterialTheme.typography.titleSmall, modifier = Modifier.background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
                 }
