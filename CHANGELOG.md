@@ -6,6 +6,7 @@ Format: [Better Changelogs](https://github.com/NullAngst/Better_Changelogs)
 
 * Added the icon and screenshots of the camera screen to the top of the README.
 * Added the Update screenshots workflow, which draws them again from the real camera screen and commits them.
+* Fixed the checks failing when Maven Central is busy. What the camera screen's tests download is kept between runs now.
 
 Why: The README described the new camera screen without showing it.
 

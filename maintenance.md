@@ -61,6 +61,7 @@ Last checked: not yet
 * A style's info says "no film profile has a film LUT baked from this stock": bake one, as described in the README under Adding a film stock.
 * Portra 400 or CineStill 800T look flat and plain: the debug log has a line about the film LUT that says why. `bash tools/bake_film_luts.sh` makes the bundled ones again.
 * The log says a RAW path "doesn't work here" when it used to: turn **Settings > Experimental: 50 MP RAW for tight lenses** off and on, which makes CorkCam try them all again.
+* The checks fail with "Failed to fetch maven artifact" and a 429: Maven Central is busy. Run the failed job again in half an hour.
 * A test in `FinderScreenTest` fails with "text that doesn't fit": the message has the text, the room it needs and the room it has. Make more room in `ui/finder/FinderLayout.kt`, or shorten the text.
 * The camera screen looks wrong but the checks pass: download **reports** from the checks run, and open the pictures in `finder`. They're the real screen, drawn without a phone.
 
