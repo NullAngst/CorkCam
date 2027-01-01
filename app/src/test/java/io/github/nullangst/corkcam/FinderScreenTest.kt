@@ -170,13 +170,19 @@ class FinderScreenTest {
 
     private fun textFits() {
         val texts = compose.onAllNodes(SemanticsMatcher("has text") { it.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null }, useUnmergedTree = true).fetchSemanticsNodes()
-        assertTrue("no text on the screen", texts.size > 8)
-        for (n in texts) {
+        val cut = texts.mapNotNull { n ->
             val r = mutableListOf<TextLayoutResult>()
             n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(r)
-            val t = r.firstOrNull() ?: continue
-            assertTrue("'${t.layoutInput.text}' doesn't fit", !t.hasVisualOverflow)
+            val t = r.firstOrNull() ?: return@mapNotNull null
+            // Not hasVisualOverflow: that compares against the room there was, so short labels count as cut off.
+            val needs = t.multiParagraph.maxIntrinsicWidth
+            val room = t.layoutInput.constraints.maxWidth
+            val tooWide = t.layoutInput.maxLines == 1 && needs > room + 1
+            val tooTall = t.multiParagraph.height > t.size.height + 1
+            if (tooWide || tooTall) "'${t.layoutInput.text}' needs $needs x ${t.multiParagraph.height} px, has $room x ${t.size.height}" else null
         }
+        assertEquals("text that doesn't fit", emptyList<String>(), cut)
+        assertTrue("only ${texts.size} texts on the screen", texts.size > 8)
     }
 
     private fun everyButtonWorks(rotation: Int) {
@@ -248,10 +254,19 @@ class FinderScreenTest {
     @Test fun listsOpenPickAndCloseUpright() = trays(0)
     @Test fun listsOpenPickAndCloseSideways() = trays(90)
 
+    /** A finger on the middle of the wheel, moving by [x] and [y] dp on the phone's own screen. */
+    private fun drag(rotation: Int, x: Float, y: Float) {
+        val w = onPhone(layout(rotation).wheel, rotation)
+        compose.onRoot().performTouchInput {
+            val from = Offset((w.left + w.width / 2).dp.toPx(), (w.top + w.height / 2).dp.toPx())
+            swipe(from, from + Offset(x.dp.toPx(), y.dp.toPx()), 400)
+        }
+    }
+
     @Test fun theWheelFollowsAFinger() {
         show(state())
         // Two steps of 64 dp to the left, past 1000 to 500.
-        compose.onNodeWithContentDescription("Auto").performTouchInput { swipe(center, center - Offset(135.dp.toPx(), 0f), 400) }
+        drag(0, -135f, 0f)
         compose.waitForIdle()
         assertEquals(listOf("wheel 1000", "wheel 500"), pressed.distinct())
         compose.onNodeWithContentDescription("Shutter speed 1/500").assertIsSelected()
@@ -259,8 +274,8 @@ class FinderScreenTest {
 
     @Test fun theSidewaysWheelGoesUpAndDown() {
         show(state(90))
-        // Up for the user is toward the phone's right edge.
-        compose.onNodeWithContentDescription("Auto").performTouchInput { swipe(center, center - Offset(0f, 95.dp.toPx()), 400) }
+        // With the top of the phone to the left, up is toward the phone's right edge. Two steps of 44 dp.
+        drag(90, 95f, 0f)
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Shutter speed 1/500").assertIsSelected()
     }
