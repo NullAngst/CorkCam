@@ -5,8 +5,6 @@ name: Update screenshots
 # that branch. It commits nothing when they look the same as before.
 on:
   workflow_dispatch:
-  push:
-    branches: [readme-screenshots]
 
 permissions:
   contents: write
