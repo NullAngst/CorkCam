@@ -73,6 +73,10 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // The camera screen's tests need its fonts and icons.
+        unitTests.isIncludeAndroidResources = true
+        // Puts the reason next to a failed test's name in the log, since the full report is a download.
+        unitTests.all { it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
     }
 }
 
@@ -95,4 +99,8 @@ dependencies {
     testImplementation(libs.junit)
     // Android's org.json is a stub in JVM unit tests; this is the real one.
     testImplementation(libs.org.json)
+    // Draws and presses the camera screen without a phone. Nothing here ends up in the app.
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
 }

@@ -132,7 +132,6 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
             }
-            Toggle("Keep the camera screen dark", s.cameraAlwaysDark) { v -> update { it.copy(cameraAlwaysDark = v) } }
 
             PanelTitle("Capture")
             Toggle("Stack automatically in low light (Auto mode)", s.autoStack) { v -> update { it.copy(autoStack = v) } }
@@ -162,7 +161,6 @@ fun SettingsScreen(onBack: () -> Unit) {
             Toggle("Highlight zebras", s.showZebras) { v -> update { it.copy(showZebras = v) } }
             Toggle("Level", s.showLevel) { v -> update { it.copy(showLevel = v) } }
             Toggle("Rule-of-thirds grid", s.showGrid) { v -> update { it.copy(showGrid = v) } }
-            Toggle("Frame lines", s.showFrameLines) { v -> update { it.copy(showFrameLines = v) } }
             Toggle("Focus peaking in manual focus", s.focusPeaking) { v -> update { it.copy(focusPeaking = v) } }
             Toggle("Focusing screen overlay", s.focusScreenOverlay) { v -> update { it.copy(focusScreenOverlay = v) } }
 
@@ -200,6 +198,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 "Lens falloff, distortion and fringing are worked out from the Lensfun database (https://lensfun.github.io), CC BY-SA 3.0.",
                 style = MaterialTheme.typography.bodySmall,
             )
+            Text("The camera screen's lettering is Barlow by Jeremy Tribby (https://github.com/jpt/barlow), SIL OFL 1.1.", style = MaterialTheme.typography.bodySmall)
             HorizontalDivider(Modifier.padding(vertical = 24.dp))
         }
     }

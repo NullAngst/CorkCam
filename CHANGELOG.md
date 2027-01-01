@@ -2,6 +2,29 @@
 
 Format: [Better Changelogs](https://github.com/NullAngst/Better_Changelogs)
 
+## 2027.01.01 - v0.9.0 - New camera screen, sideways layout, live film list - Release [here](https://github.com/NullAngst/CorkCam/releases/tag/v0.9.0)
+
+* BREAKING: Aperture priority is gone from Film and Grain modes. The phone's aperture can't change, so all it did there was pick a shutter speed. Set the speed on the wheel instead. Camera bodies that have aperture priority keep it.
+* Added a layout for holding the phone sideways. The controls turn and move to your hands, and the camera keeps running while they do.
+* Added live pictures to the film list, so you see what you're pointing at on every film before you pick one.
+* Added lines in the viewfinder that show how much each longer lens would take in while the lens list is open.
+* Added a warning in the viewfinder when a shot is too dark or too bright for the lens. It replaces UNDER and OVER.
+* Added `color` to film profiles, for the label on a film's cartridge.
+* Changed the whole camera screen to work like an SLR: an f-stop scale with a needle, a wheel for the shutter speed, and a film cartridge and a lens as buttons.
+* Changed Auto, shutter priority and Manual to be on the wheel. A is Auto, a number sets the speed, and M is Manual.
+* Changed the button next to the self-timer to fit the mode: Backlight with the AE-1, ISO in Manual, and EV in Film and Grain modes.
+* Changed the viewfinder to only show what's in the frame. The part that gets cut off used to be dimmed.
+* Changed the gallery button to a piece of film with your last frame on it. It shows a negative while the photo develops.
+* Changed the other look options (mode, grain, camera body, phone camera) to open from Mode at the end of the film and lens lists.
+* Changed a photo's orientation to follow the camera screen. A phone held near 45 degrees no longer jumps between the two.
+* Removed the "Keep the camera screen dark" setting. The camera screen is always black now.
+* Removed the "Frame lines" setting, since the viewfinder is the frame.
+* Fixed the histogram only measuring the bottom left corner of the picture.
+* Fixed the level line leaning with the phone instead of staying level, and never reading level when the phone was sideways.
+* Fixed the app turning sideways on unfolded foldables and tablets with Android 16. The camera screen is meant to stay put.
+
+Why: The old camera screen was rows of text on top of the picture, and it only worked upright.
+
 ## 2027.01.01 - v0.8.0 - New films and lenses, exposure and Darktable fixes - Release [here](https://github.com/NullAngst/CorkCam/releases/tag/v0.8.0)
 
 * Added Kodak Portra 400 and CineStill 800T. Their color comes from spektrafilm, which simulates film from the manufacturers' datasheets.

@@ -32,6 +32,7 @@ STOCKS = [
     {
         "name": "Kodak Portra 400",
         "iso": 400,
+        "color": "#CF8E79",
         "about": "Kodak Portra 400: soft contrast, natural skin, muted greens, fine grain.",
         "halation": (0.02, 0.5),
         "spektrafilm": {"film": "kodak_portra_400", "paper": "kodak_portra_endura"},
@@ -41,6 +42,7 @@ STOCKS = [
     {
         "name": "CineStill 800T",
         "iso": 800,
+        "color": "#3E8C93",
         "about": "CineStill 800T: Kodak Vision3 500T without its anti-halation backing. Red glow around lights, cool shadows.",
         "halation": (0.6, 1.3),
         # 8 is as far as Darktable's halation slider goes. Losing the backing is worth more than that.
@@ -51,6 +53,7 @@ STOCKS = [
     {
         "name": "Kodak Tri-X 400",
         "iso": 400,
+        "color": "#C9C4B8",
         "about": "Kodak Tri-X 400: black and white with strong contrast, pale skies and visible grain.",
         "halation": (0.03, 0.5),
         # Brightness of each hue before it turns grey. Like most panchromatic
@@ -62,6 +65,7 @@ STOCKS = [
     {
         "name": "Kodak T-Max P3200",
         "iso": 3200,
+        "color": "#77716A",
         "about": "Kodak T-Max P3200: black and white for the dark. Heavy grain, lifted blacks, gritty highlights.",
         "halation": (0.04, 0.6),
         "mono": {"red": 1.06, "orange": 1.04, "yellow": 1.0, "green": 0.95, "cyan": 1.0, "blue": 1.08, "lavender": 1.1, "magenta": 1.07},
@@ -212,6 +216,8 @@ def write(stock):
     if "film_lut" in stock:
         profile["film_lut"] = stock["film_lut"]
         profile["spektrafilm"] = stock["spektrafilm"]["film"]
+    # The cartridge's label on the camera screen. Made up, so it doesn't copy anyone's packaging.
+    profile["color"] = stock["color"]
     (OUT / (base + ".film.json")).write_text(json.dumps(profile, indent=2) + "\n")
 
 

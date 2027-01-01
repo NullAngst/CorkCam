@@ -2,43 +2,10 @@ package io.github.nullangst.corkcam.ui
 
 import android.hardware.camera2.CameraCharacteristics
 import android.opengl.GLSurfaceView
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.FlashAuto
-import androidx.compose.material.icons.filled.FlashOff
-import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.Timer10
-import androidx.compose.material.icons.filled.TimerOff
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,45 +17,70 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.nullangst.corkcam.CorkCamApp
+import io.github.nullangst.corkcam.core.Constants
 import io.github.nullangst.corkcam.core.camera.FlashSetting
 import io.github.nullangst.corkcam.core.camera.MeterPoint
+import io.github.nullangst.corkcam.core.camera.PhoneTurn
+import io.github.nullangst.corkcam.core.camera.PreviewCrop
 import io.github.nullangst.corkcam.core.camera.PreviewRenderer
 import io.github.nullangst.corkcam.core.camera.PreviewSettings
 import io.github.nullangst.corkcam.core.camera.RawPath
 import io.github.nullangst.corkcam.core.camera.ViewfinderOptions
 import io.github.nullangst.corkcam.core.debug.DebugLog
+import io.github.nullangst.corkcam.core.emulation.EmulationMode
 import io.github.nullangst.corkcam.core.emulation.ExposureMode
+import io.github.nullangst.corkcam.core.emulation.ExposureStops
 import io.github.nullangst.corkcam.core.emulation.FocusScreen
+import io.github.nullangst.corkcam.core.emulation.MeterScale
 import io.github.nullangst.corkcam.core.storage.Recipe
+import io.github.nullangst.corkcam.core.storage.ThemeChoice
 import io.github.nullangst.corkcam.jobs.CameraController
 import io.github.nullangst.corkcam.jobs.CaptureJob
 import io.github.nullangst.corkcam.jobs.DevelopQueue
 import io.github.nullangst.corkcam.jobs.DevelopRunner
+import io.github.nullangst.corkcam.jobs.FilmPreviews
 import io.github.nullangst.corkcam.jobs.LevelSensor
 import io.github.nullangst.corkcam.jobs.ShotSettings
 import io.github.nullangst.corkcam.jobs.ThumbLoader
+import io.github.nullangst.corkcam.jobs.toImageBitmap
+import io.github.nullangst.corkcam.ui.finder.CLOSEST_FOCUS
+import io.github.nullangst.corkcam.ui.finder.FilmChoice
+import io.github.nullangst.corkcam.ui.finder.Finder
+import io.github.nullangst.corkcam.ui.finder.FinderActions
+import io.github.nullangst.corkcam.ui.finder.FinderState
+import io.github.nullangst.corkcam.ui.finder.LensChoice
+import io.github.nullangst.corkcam.ui.finder.LookPanel
+import io.github.nullangst.corkcam.ui.finder.MeterReading
+import io.github.nullangst.corkcam.ui.finder.TextButtonState
+import io.github.nullangst.corkcam.ui.finder.Tray
+import io.github.nullangst.corkcam.ui.finder.WheelKind
+import io.github.nullangst.corkcam.ui.finder.WheelModel
+import io.github.nullangst.corkcam.ui.finder.glassShare
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** A shot on its way: how the viewfinder looked, and the newest finished frame at that moment. */
+private class Negative(val picture: ImageBitmap, val after: String?)
+
+/**
+ * The camera: keeps what's set, runs the camera and the preview, and turns all
+ * of it into a [FinderState] for [Finder] to draw.
+ */
 @Composable
 fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
     val app = CorkCamApp.instance
@@ -100,6 +92,7 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
     val controller = remember { CameraController() }
     val status by controller.status.collectAsState()
     val meter by controller.meter.collectAsState()
+    val turn by controller.turn.collectAsState()
     val level = remember { LevelSensor(app) }
     val roll by level.roll.collectAsState()
     val scope = rememberCoroutineScope()
@@ -116,19 +109,30 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
     var phoneCam by remember { mutableStateOf<Double?>(null) }
     var manualFocus by remember { mutableStateOf<Float?>(null) }
     var tapPoint by remember { mutableStateOf<MeterPoint?>(null) }
+    var tray by remember { mutableStateOf<Tray?>(null) }
     var showLook by remember { mutableStateOf(false) }
+    var wheelKind by remember { mutableStateOf(WheelKind.SPEED) }
     var countdown by remember { mutableStateOf(0) }
+    var previews by remember { mutableStateOf(emptyMap<String, ImageBitmap>()) }
+    var negative by remember { mutableStateOf<Negative?>(null) }
 
     val mode = settings.mode
     val body = if (mode.body) profiles?.body(settings.bodyId) else null
     val lens = if (mode.lens) profiles?.lens(settings.lensId) else null
     val focal = controller.framedFocal(lens, body, phoneCam)
-    val allowedModes = body?.exposureModes?.let { (listOf(ExposureMode.AUTO) + it).distinct() } ?: ExposureMode.entries
+    val screenRotation = PhoneTurn.screenRotation(turn)
+    // The phone's own aperture never changes, so aperture priority needs a camera that has it.
+    val allowedModes = (listOf(ExposureMode.AUTO) + (body?.exposureModes ?: listOf(ExposureMode.SHUTTER_PRIORITY, ExposureMode.MANUAL))).distinct()
     val exposureMode = if (settings.exposureMode in allowedModes) settings.exposureMode else ExposureMode.AUTO
     val compEv = if (body?.backlightEv != null) (if (backlight) body.backlightEv else 0.0) else comp
     val aeStep = controller.cameras?.logicalChars?.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP)?.toDouble() ?: (1.0 / 3)
     // The film's own speed, which the meter, the simulated aperture and the grain all follow.
-    val boxIso = styles.filmFor(if (mode.filmColor) settings.filmStyle else settings.grainStyle).iso
+    val loaded = if (mode.filmColor) settings.filmStyle else settings.grainStyle
+    val boxIso = styles.filmFor(loaded).iso
+
+    fun setMode(m: ExposureMode) {
+        if (m != settings.exposureMode) app.settings.update { it.copy(exposureMode = m) }
+    }
 
     val previewSettings = PreviewSettings(
         manualExposureNs = if (exposureMode == ExposureMode.MANUAL) (shutter * 1e9).toLong() else null,
@@ -147,7 +151,7 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
         seconds = shutter, iso = iso, fStop = fStop, compEv = compEv,
         stackFrames = if (settings.stackEnabled) settings.stackFrames else 1,
         autoStack = settings.autoStack,
-        deviceRotation = controller.deviceRotation, framedFocalMm = focal,
+        deviceRotation = turn, framedFocalMm = focal,
     )
 
     val evKey = (meter.ev100 * 10).roundToInt()
@@ -171,6 +175,16 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
             DevelopRunner.viewfinderLut(Recipe(mode = mode, filmStyle = settings.filmStyle))
         }.onFailure { if (it is CancellationException) throw it else DebugLog.error("viewfinder", "could not work out the film look", it) }.getOrNull()
     }
+    val filmPreviews = remember(styles) { FilmPreviews(renderer) }
+    LaunchedEffect(tray, mode, filmPreviews, screenRotation) {
+        previews = emptyMap()
+        val names = styles.filmStyles.map { it.style.fullName }
+        while (tray == Tray.FILM && mode.filmColor) {
+            val taken = filmPreviews.take(names, screenRotation)
+            if (taken != null) previews = taken
+            if (taken == null || filmPreviews.isReady(names)) delay(Constants.FILM_PREVIEW_MS)
+        }
+    }
     LaunchedEffect(settings.showZebras, settings.focusPeaking, settings.showHistogram, manualFocus) {
         renderer.options = ViewfinderOptions(
             zebras = settings.showZebras,
@@ -193,6 +207,24 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
         glView.value?.onPause()
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { glView.value?.onResume() }
+    LightStatusBarIcons()
+    BackHandler(enabled = tray != null || showLook) {
+        if (showLook) showLook = false else tray = null
+    }
+
+    // The newest finished picture. A negative stays in its place until a newer one is ready.
+    val latest = frames.firstOrNull { it.thumb != null }
+    val thumb by produceState(initialValue = latest?.thumb?.let { ThumbLoader.cached(it) }, latest?.thumb) {
+        value = latest?.thumb?.let { ThumbLoader.load(it) }
+    }
+    val waiting = queue.developing + queue.exporting + queue.saving
+    val undeveloped = negative?.takeIf { it.after == latest?.file?.name }
+    LaunchedEffect(negative, waiting, status.shooting) {
+        if (negative != null && waiting == 0 && !status.shooting) {
+            delay(Constants.NEGATIVE_KEEP_MS)
+            negative = null
+        }
+    }
 
     // Set on the press itself: status.shooting only turns on once the capture coroutine
     // runs, so a quick double tap could otherwise start two captures.
@@ -206,9 +238,12 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
                 for (s in timer downTo 1) { countdown = s; delay(1000) }
                 countdown = 0
                 val settingsNow = shot()
+                val newest = frames.firstOrNull { it.thumb != null }?.file?.name
+                renderer.picture { negative = Negative(it.upright(PhoneTurn.screenRotation(settingsNow.deviceRotation)).toImageBitmap(), newest) }
                 // The shot itself runs on the app's scope, so leaving the screen mid-save
                 // doesn't cancel writing a frame that's already been captured.
-                app.scope.async { controller.shoot(settingsNow) }.await()
+                val result = app.scope.async { controller.shoot(settingsNow) }.await()
+                if (result.isFailure) negative = null
             } finally {
                 countdown = 0
                 pressed = false
@@ -216,43 +251,165 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        // Top bar.
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            // The chips share whatever the icons leave, and the look chip shortens its text
-            // rather than pushing the icons off screen.
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AssistChip(onClick = { showLook = true }, modifier = Modifier.weight(1f, fill = false), label = {
-                    Text(
-                        if (mode.filmColor) "${mode.label} · ${styles.get(settings.filmStyle)?.style?.displayName ?: settings.filmStyle.substringAfterLast('|')}" else mode.label,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                })
-                AssistChip(onClick = {
-                    val next = allowedModes[(allowedModes.indexOf(exposureMode) + 1) % allowedModes.size]
-                    app.settings.update { it.copy(exposureMode = next) }
-                }, label = { Text(exposureMode.short) }, modifier = Modifier.semantics { contentDescription = "Exposure mode ${exposureMode.label}" })
+    val speeds = when {
+        ExposureMode.SHUTTER_PRIORITY !in allowedModes && ExposureMode.MANUAL !in allowedModes -> emptyList()
+        else -> body?.shutterSpeeds ?: ExposureStops.PHONE_SPEEDS
+    }
+    // With a camera emulated, the speed is that camera's. Otherwise it's the phone's.
+    val picked = solved?.let { if (body != null) body.snapShutter(it.filmSeconds) else it.seconds }
+    val wheel = when {
+        wheelKind == WheelKind.ISO && exposureMode == ExposureMode.MANUAL -> WheelModel.isos(iso)
+        wheelKind == WheelKind.COMPENSATION && exposureMode != ExposureMode.MANUAL && body?.backlightEv == null -> WheelModel.compensation(comp)
+        else -> WheelModel.speeds(speeds, exposureMode, shutter, picked, ExposureMode.MANUAL in allowedModes)
+    }
+    fun onWheel(i: Int) {
+        when (wheel.kind) {
+            WheelKind.ISO -> iso = ExposureStops.ISOS[i]
+            WheelKind.COMPENSATION -> comp = ExposureStops.COMPENSATION[i]
+            WheelKind.SPEED -> if (i == 0) setMode(ExposureMode.AUTO) else {
+                shutter = speeds[i - 1]
+                if (exposureMode != ExposureMode.MANUAL) setMode(if (ExposureMode.SHUTTER_PRIORITY in allowedModes) ExposureMode.SHUTTER_PRIORITY else ExposureMode.MANUAL)
             }
-            if (settings.debug) Text("DBG", color = Color(0xFFE53935), style = MaterialTheme.typography.labelMedium)
-            IconButton(onClick = { flash = FlashSetting.entries[(flash.ordinal + 1) % FlashSetting.entries.size] }) {
-                Icon(
-                    when (flash) { FlashSetting.OFF -> Icons.Filled.FlashOff; FlashSetting.ON -> Icons.Filled.FlashOn; FlashSetting.AUTO -> Icons.Filled.FlashAuto },
-                    contentDescription = "Flash ${flash.label}",
-                )
-            }
-            IconButton(onClick = { timer = when (timer) { 0 -> 2; 2 -> 10; else -> 0 } }) {
-                Icon(when (timer) { 0 -> Icons.Filled.TimerOff; 2 -> Icons.Filled.Timer; else -> Icons.Filled.Timer10 }, contentDescription = "Self-timer ${timer}s")
-            }
-            IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
         }
+    }
+    fun onManual() {
+        // ISO and EV each belong to one side of this switch, and the speed to both.
+        wheelKind = WheelKind.SPEED
+        if (exposureMode == ExposureMode.MANUAL) return setMode(ExposureMode.AUTO)
+        // Starts from what the camera had picked, so the picture doesn't jump.
+        solved?.let { e ->
+            shutter = ExposureStops.nearest(speeds, e.seconds)
+            iso = nearestIso(e.iso)
+        }
+        setMode(ExposureMode.MANUAL)
+    }
 
-        // Viewfinder.
-        Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f).background(Color.Black)) {
+    val compensation = when {
+        exposureMode == ExposureMode.MANUAL -> TextButtonState("ISO", "$iso", wheel.kind == WheelKind.ISO)
+        body?.backlightEv != null -> TextButtonState("Backlight", "${WheelModel.evMark(body.backlightEv)} EV", backlight)
+        else -> TextButtonState("EV", WheelModel.evMark(comp), wheel.kind == WheelKind.COMPENSATION || comp != 0.0)
+    }
+    fun onCompensation() {
+        when {
+            exposureMode == ExposureMode.MANUAL -> wheelKind = if (wheel.kind == WheelKind.ISO) WheelKind.SPEED else WheelKind.ISO
+            body?.backlightEv != null -> backlight = !backlight
+            else -> wheelKind = if (wheel.kind == WheelKind.COMPENSATION) WheelKind.SPEED else WheelKind.COMPENSATION
+        }
+    }
+
+    val units = controller.cameras?.units ?: emptyList()
+    val lenses = if (mode.lens) {
+        profiles?.lenses.orEmpty().map { LensChoice(it.id, "${it.focalMm.roundToInt()}mm", "f/${MeterScale.mark(it.apertureMax)}", it.focalMm, glassShare(it.focalMm, it.apertureMax)) }
+    } else {
+        units.map { u -> u.equivalentFocalMm.toDouble().let { LensChoice(u.id, "${it.roundToInt()}mm", "phone", it, 0.5f) } }
+    }
+    val lensId = if (mode.lens) lens?.id ?: "" else units.minByOrNull { abs(it.equivalentFocalMm - focal) }?.id ?: ""
+
+    val reading = body?.let {
+        val phoneAperture = controller.cameras?.unit(meter.activePhysicalId)?.aperture?.toDouble() ?: 1.7
+        val scale = MeterScale(lens?.apertureMax ?: phoneAperture, lens?.apertureMin ?: Constants.NARROWEST_F_STOP)
+        val held = exposureMode == ExposureMode.APERTURE_PRIORITY
+        MeterReading(
+            scale = scale,
+            fStop = if (held) fStop else solved?.simulatedAperture ?: scale.widest,
+            outside = when (solved?.warning) { "under" -> -1; "over" -> 1; else -> 0 },
+            held = held,
+            canHold = ExposureMode.APERTURE_PRIORITY in allowedModes,
+        )
+    }
+
+    val state = FinderState(
+        screenRotation = screenRotation,
+        aspect = body?.aspect?.toFloat() ?: PHONE_ASPECT,
+        films = (if (mode.filmColor) styles.filmStyles else styles.grainStyles).map { FilmChoice(it.style.fullName, styles.labelFor(it.style.fullName), it.report.hasWarnings) },
+        filmId = loaded,
+        previews = previews,
+        lenses = lenses,
+        lensId = lensId,
+        lookName = when (mode) {
+            EmulationMode.FULL -> "All on"
+            EmulationMode.NO_LENS -> "No lens"
+            EmulationMode.FILM_ONLY -> "Film only"
+            EmulationMode.GRAIN_ONLY -> "Grain only"
+        },
+        tray = tray,
+        reading = reading,
+        phoneReadout = solved?.let { listOf(ExposureStops.speed(it.seconds), "ISO ${it.iso}") } ?: emptyList(),
+        wheel = wheel,
+        compensation = compensation,
+        focus = manualFocus,
+        flash = flash,
+        timerSeconds = timer,
+        countdown = countdown,
+        ready = status.ready,
+        shooting = status.shooting,
+        lastFrame = thumb,
+        negative = undeveloped?.picture,
+        waiting = waiting,
+        messages = listOfNotNull(
+            status.error,
+            status.message,
+            if (status.lowResolution) "This phone can't crop RAW in the sensor; this frame will be low resolution" else null,
+            if (status.lensTooWide) "This lens is wider than the phone's cameras" else null,
+            if (DevelopQueue.storage() == null) "Storage folder unavailable, pick it again in Settings" else null,
+        ),
+        notes = listOfNotNull(
+            // 50 MP never stacks (several frames that size don't fit in memory).
+            solved?.takeIf { it.stackFrames > 1 && !settings.stackEnabled && status.path != RawPath.MAX_RES }?.let { "Stack ${it.stackFrames}" },
+            solved?.takeIf { exposureMode == ExposureMode.MANUAL && abs(it.meterOffsetEv) >= 0.3 }?.let { "${WheelModel.evMark(it.meterOffsetEv)} EV" },
+        ),
+        debug = if (settings.debug) "Debug" + (if (status.path != RawPath.STANDARD) ", ${status.path.label}" else "") else null,
+        grid = settings.showGrid,
+        splitImage = settings.focusScreenOverlay && body != null && body.focusScreen != FocusScreen.PLAIN_MATTE,
+        lean = if (settings.showLevel) leanFrom(roll, screenRotation) else null,
+        histogram = if (settings.showHistogram) hist else null,
+    )
+    val actions = FinderActions(
+        onShutter = ::press,
+        onGallery = onGallery,
+        onSettings = onSettings,
+        onFlash = { flash = FlashSetting.entries[(flash.ordinal + 1) % FlashSetting.entries.size] },
+        onTimer = { timer = when (timer) { 0 -> 2; 2 -> 10; else -> 0 } },
+        onTray = { tray = it },
+        onFilm = { id -> app.settings.update { if (mode.filmColor) it.copy(filmStyle = id) else it.copy(grainStyle = id) } },
+        onLens = { id ->
+            if (mode.lens) app.settings.update { it.copy(lensId = id) }
+            else phoneCam = units.firstOrNull { it.id == id }?.equivalentFocalMm?.toDouble()
+        },
+        onLook = { tray = null; showLook = true },
+        onWheel = ::onWheel,
+        onManual = ::onManual,
+        onHoldStop = { fStop = it; setMode(ExposureMode.APERTURE_PRIORITY) },
+        onCompensation = ::onCompensation,
+        onFocusMode = {
+            manualFocus = if (manualFocus == null) meter.focusDiopters.coerceIn(0f, CLOSEST_FOCUS) else null
+            if (manualFocus == null) DebugLog.log("ui", "autofocus")
+        },
+        onFocus = { manualFocus = it },
+    )
+
+    CorkCamTheme(ThemeChoice.OLED) {
+        Finder(
+            state,
+            actions,
+            panel = if (!showLook) null else {
+                {
+                    LookPanel(onDismiss = { showLook = false }) {
+                        LookOptions(
+                            choice = LookChoice(settings.mode, settings.filmStyle, settings.grainStyle, settings.bodyId, settings.lensId),
+                            styles = styles,
+                            profiles = profiles,
+                            phoneCameras = units,
+                            phoneCameraEq = phoneCam,
+                            onChange = { c ->
+                                app.settings.update { it.copy(mode = c.mode, filmStyle = c.filmStyle, grainStyle = c.grainStyle, bodyId = c.bodyId, lensId = c.lensId) }
+                            },
+                            onPhoneCamera = { phoneCam = it },
+                        )
+                    }
+                }
+            },
+        ) {
             AndroidView(
                 factory = { ctx ->
                     GLSurfaceView(ctx).apply {
@@ -263,140 +420,42 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
                     }
                 },
                 modifier = Modifier.fillMaxSize().pointerInput(Unit) {
-                    detectTapGestures { o -> tapPoint = MeterPoint(o.y / size.height, 1f - o.x / size.width) }
+                    detectTapGestures { o ->
+                        val w = size.width.toFloat()
+                        val h = size.height.toFloat()
+                        tapPoint = PreviewCrop(w, h).meterPoint(o.x / w, o.y / h)
+                    }
                 },
             )
-            FrameOverlay(
-                frameAspect = if (body != null && settings.showFrameLines) body.aspect.toFloat() else null,
-                grid = settings.showGrid,
-                focusScreen = body != null && settings.focusScreenOverlay && body.focusScreen != FocusScreen.PLAIN_MATTE,
-            )
-            if (settings.showLevel) LevelIndicator(roll)
-            if (settings.showHistogram) Histogram(hist, Modifier.align(Alignment.TopStart).padding(8.dp))
-            if (countdown > 0) Text("$countdown", style = MaterialTheme.typography.displayLarge, color = Color.White, modifier = Modifier.align(Alignment.Center))
-            Column(Modifier.align(Alignment.BottomCenter).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                val warnings = listOfNotNull(
-                    status.error,
-                    status.message,
-                    if (status.lowResolution) "This phone can't crop RAW in the sensor; this frame will be low resolution" else null,
-                    if (status.lensTooWide) "This lens is wider than the phone's cameras" else null,
-                    if (DevelopQueue.storage() == null) "Storage folder unavailable, pick it again in Settings" else null,
-                )
-                warnings.forEach { Text(it, color = Color(0xFFFFCC80), style = MaterialTheme.typography.bodySmall) }
-                solved?.let { e ->
-                    val readout = buildString {
-                        // With a camera emulated, show what that camera is set to. In Manual you set the phone's ISO.
-                        val filmCamera = mode.lens || body != null
-                        append(shutterLabel(if (filmCamera) body?.snapShutter(e.filmSeconds) ?: e.filmSeconds else e.seconds))
-                        append("   ISO ").append(if (filmCamera && exposureMode != ExposureMode.MANUAL) boxIso else e.iso)
-                        if (filmCamera) append("   f/").append("%.1f".format(e.simulatedAperture))
-                        e.warning?.let { append("   ").append(if (it == "over") "OVER" else "UNDER") }
-                        // 50 MP never stacks (several frames that size don't fit in memory).
-                        if (e.stackFrames > 1 && !settings.stackEnabled && status.path != RawPath.MAX_RES) append("   STACK ").append(e.stackFrames)
-                    }
-                    Text(readout, color = Color.White, style = MaterialTheme.typography.titleSmall, modifier = Modifier.background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
-                }
-            }
         }
-
-        // Dials, hidden in Auto.
-        when (exposureMode) {
-            ExposureMode.AUTO -> Spacer(Modifier.padding(4.dp))
-            ExposureMode.SHUTTER_PRIORITY -> DialRow {
-                HorizontalDial("Shutter", shutterStops(body), nearestStop(shutterStops(body), shutter), ::shutterLabel, { shutter = it })
-            }
-            ExposureMode.APERTURE_PRIORITY -> DialRow {
-                val stops = APERTURE_STOPS.filter { lens == null || it in lens.apertureMax - 0.05..lens.apertureMin + 0.05 }
-                HorizontalDial("Aperture", stops, nearestStop(stops, fStop), { "f/$it" }, { fStop = it })
-            }
-            ExposureMode.MANUAL -> DialRow {
-                HorizontalDial("Shutter", shutterStops(body), nearestStop(shutterStops(body), shutter), ::shutterLabel, { shutter = it }, Modifier.weight(1f))
-                HorizontalDial("ISO", ISO_STOPS, ISO_STOPS.minBy { kotlin.math.abs(it - iso) }, { "$it" }, { iso = it }, Modifier.weight(1f))
-            }
-        }
-        if (exposureMode != ExposureMode.MANUAL) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (body?.backlightEv != null) {
-                    FilterChip(selected = backlight, onClick = { backlight = !backlight }, label = { Text("Backlight +${body.backlightEv} EV") })
-                } else {
-                    Text("EV ${"%+.1f".format(comp)}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(64.dp))
-                    Slider(value = comp.toFloat(), onValueChange = { comp = (it * 3).roundToInt() / 3.0 }, valueRange = -3f..3f, modifier = Modifier.weight(1f))
-                }
-            }
-        }
-        manualFocus?.let { d ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Focus", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(64.dp))
-                Slider(value = d, onValueChange = { manualFocus = it }, valueRange = 0f..10f, modifier = Modifier.weight(1f))
-            }
-        }
-
-        Spacer(Modifier.weight(1f))
-
-        // Bottom row: last frame, shutter, focus mode or phone camera.
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            // The newest finished thumbnail stays up while the next shot develops.
-            val latest = frames.firstOrNull { it.thumb != null }
-            val thumb by produceState(initialValue = latest?.thumb?.let { ThumbLoader.cached(it) }, latest?.thumb) {
-                value = latest?.thumb?.let { ThumbLoader.load(it) }
-            }
-            val waiting = queue.developing + queue.exporting + queue.saving
-            Box(
-                Modifier.size(56.dp).clickable(onClick = onGallery)
-                    .semantics { contentDescription = if (waiting > 0) "Gallery, $waiting processing" else "Gallery" },
-            ) {
-                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
-                    thumb?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-                }
-                if (waiting > 0) {
-                    CircularProgressIndicator(Modifier.align(Alignment.Center).size(32.dp), strokeWidth = 3.dp)
-                    Text(
-                        "$waiting",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp)
-                            .clip(CircleShape).background(MaterialTheme.colorScheme.primary).padding(horizontal = 6.dp, vertical = 1.dp),
-                    )
-                }
-            }
-            Box(
-                Modifier.size(76.dp).border(4.dp, MaterialTheme.colorScheme.onSurface, CircleShape).padding(8.dp).clip(CircleShape)
-                    .background(if (status.shooting) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                    .clickable(enabled = status.ready) { press() }
-                    .semantics { contentDescription = "Shutter" },
-            )
-            IconButton(onClick = {
-                manualFocus = if (manualFocus == null) meter.focusDiopters.coerceIn(0f, 10f) else null
-                if (manualFocus == null) DebugLog.log("ui", "autofocus")
-            }, modifier = Modifier.size(56.dp)) {
-                Icon(Icons.Filled.CenterFocusStrong, contentDescription = if (manualFocus == null) "Switch to manual focus" else "Switch to autofocus",
-                    tint = if (manualFocus != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-            }
-        }
-        if (status.path != RawPath.STANDARD && settings.debug) {
-            Text("RAW: ${status.path.label}", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(start = 16.dp, bottom = 4.dp))
-        }
-    }
-
-    if (showLook) {
-        LookSheet(
-            choice = LookChoice(settings.mode, settings.filmStyle, settings.grainStyle, settings.bodyId, settings.lensId),
-            styles = styles,
-            profiles = profiles,
-            phoneCameras = controller.cameras?.units ?: emptyList(),
-            phoneCameraEq = phoneCam,
-            onChange = { c ->
-                app.settings.update { it.copy(mode = c.mode, filmStyle = c.filmStyle, grainStyle = c.grainStyle, bodyId = c.bodyId, lensId = c.lensId) }
-            },
-            onPhoneCamera = { phoneCam = it },
-            onDismiss = { showLook = false },
-        )
     }
 }
 
-private fun shutterStops(body: io.github.nullangst.corkcam.core.emulation.BodyProfile?): List<Double> =
-    body?.shutterSpeeds ?: PHONE_SHUTTER_STOPS
+/** The phone's sensors are 4:3. */
+private const val PHONE_ASPECT = 4f / 3f
+
+private fun nearestIso(iso: Int): Int = ExposureStops.nearest(ExposureStops.ISOS.map { it.toDouble() }, iso.toDouble()).roundToInt()
+
+/**
+ * How far to turn the level line clockwise so it stays level in the world.
+ * [roll] is the phone's own turn, counted from upright and growing
+ * counterclockwise, so the line goes the other way.
+ */
+internal fun leanFrom(roll: Float, screenRotation: Int): Float {
+    val held = when (screenRotation) { 90 -> 90f; 270 -> -90f; else -> 0f }
+    val lean = roll - held
+    return if (lean > 180f) lean - 360f else if (lean < -180f) lean + 360f else lean
+}
+
+/** The screen is black whatever the system's theme is, so the status bar's icons have to be light. */
+@Composable
+private fun LightStatusBarIcons() {
+    val window = LocalActivity.current?.window ?: return
+    val view = LocalView.current
+    DisposableEffect(window) {
+        val bars = WindowCompat.getInsetsController(window, view)
+        val before = bars.isAppearanceLightStatusBars
+        bars.isAppearanceLightStatusBars = false
+        onDispose { bars.isAppearanceLightStatusBars = before }
+    }
+}

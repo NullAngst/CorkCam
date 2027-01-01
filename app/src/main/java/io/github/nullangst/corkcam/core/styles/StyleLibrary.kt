@@ -1,6 +1,7 @@
 package io.github.nullangst.corkcam.core.styles
 
 import io.github.nullangst.corkcam.core.Constants
+import io.github.nullangst.corkcam.core.emulation.FilmLabel
 import io.github.nullangst.corkcam.core.emulation.FilmProfile
 import io.github.nullangst.corkcam.core.emulation.GrainFamily
 import io.github.nullangst.corkcam.core.emulation.GrainSettings
@@ -41,6 +42,10 @@ class StyleLibrary(styles: List<DtStyle>, films: List<FilmProfile> = emptyList()
         val name = stockOf(styleName)
         return filmByStyle[name] ?: get(name)?.simulation?.film ?: FilmProfile.fromName(name)
     }
+
+    /** What the camera screen's cartridge says for a film or grain style. */
+    fun labelFor(styleName: String): FilmLabel =
+        FilmLabel.of(stockOf(styleName).substringAfterLast('|'), filmFor(styleName))
 
     /** Styles that are film looks, not grain-only variants. */
     val filmStyles: List<DecodedStyle> get() = all.filterNot { isGrainStyle(it.style.fullName) }

@@ -4,5 +4,6 @@
   "halation": {
     "strength": 0.04,
     "radius": 0.6
-  }
+  },
+  "color": "#77716A"
 }

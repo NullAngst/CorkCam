@@ -5,9 +5,11 @@ import android.opengl.GLES11Ext
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.view.Surface
+import io.github.nullangst.corkcam.core.Constants
 import io.github.nullangst.corkcam.core.pipeline.ViewfinderLut
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.ConcurrentLinkedQueue
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
@@ -22,7 +24,7 @@ data class ViewfinderOptions(
  * Draws camera preview frames into the viewfinder, through the color table of
  * the loaded film in [look], so framing happens with close to the final
  * colors; zebras and focus peaking are drawn on top. Every few frames a small
- * copy is read back for the histogram.
+ * copy is read back for the histogram, and [picture] reads one on request.
  */
 class PreviewRenderer(
     private val onSurface: (Surface, SurfaceTexture) -> Unit,
@@ -45,7 +47,14 @@ class PreviewRenderer(
     private var frame = 0L
     private var histFbo = 0
     private var histTex = 0
+    private val pictures = ConcurrentLinkedQueue<(PreviewPicture) -> Unit>()
     private val histBuf = ByteBuffer.allocateDirect(HIST_W * HIST_H * 4).order(ByteOrder.nativeOrder())
+
+    /** Asks for a small still of the next frame in the camera's own colors. [onReady] runs on the GL thread. */
+    fun picture(onReady: (PreviewPicture) -> Unit) {
+        pictures += onReady
+        requestRender()
+    }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         val ids = IntArray(1)
@@ -95,7 +104,10 @@ class PreviewRenderer(
         if (o.histogram && frame % 8 == 0L) {
             draw(histFbo, HIST_W, HIST_H, o.copy(zebras = false, peaking = false))
             histBuf.position(0)
+            // draw() leaves the screen bound, and reading that would only measure its bottom left corner.
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, histFbo)
             GLES30.glReadPixels(0, 0, HIST_W, HIST_H, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, histBuf)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
             val bins = IntArray(64)
             for (i in 0 until HIST_W * HIST_H) {
                 val r = histBuf.get(i * 4).toInt() and 0xff
@@ -105,6 +117,34 @@ class PreviewRenderer(
             }
             onHistogram(bins)
         }
+        if (pictures.isNotEmpty()) {
+            val p = readPicture()
+            while (true) {
+                val onReady = pictures.poll() ?: break
+                onReady(p)
+            }
+        }
+    }
+
+    private fun readPicture(): PreviewPicture {
+        val w = Constants.PREVIEW_PICTURE_WIDTH
+        val h = (w * viewH / viewW).coerceAtLeast(1)
+        val ids = IntArray(2)
+        GLES30.glGenTextures(1, ids, 0)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, ids[0])
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, w, h, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+        GLES30.glGenFramebuffers(1, ids, 1)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, ids[1])
+        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, ids[0], 0)
+        draw(ids[1], w, h, ViewfinderOptions(zebras = false, peaking = false), withLook = false)
+        val buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, ids[1])
+        GLES30.glReadPixels(0, 0, w, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        GLES30.glDeleteFramebuffers(1, ids, 1)
+        GLES30.glDeleteTextures(1, ids, 0)
+        return PreviewPicture.fromGl(w, h) { buf.get(it) }
     }
 
     private fun upload(l: ViewfinderLut) {
@@ -121,7 +161,8 @@ class PreviewRenderer(
         GLES30.glTexImage3D(GLES30.GL_TEXTURE_3D, 0, GLES30.GL_RGBA8, l.size, l.size, l.size, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
     }
 
-    private fun draw(fbo: Int, w: Int, h: Int, o: ViewfinderOptions) {
+    private fun draw(fbo: Int, w: Int, h: Int, o: ViewfinderOptions, withLook: Boolean = true) {
+        val crop = PreviewCrop(viewW.toFloat(), viewH.toFloat())
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo)
         GLES30.glViewport(0, 0, w, h)
         GLES30.glUseProgram(program)
@@ -129,7 +170,8 @@ class PreviewRenderer(
         GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTex)
         GLES30.glUniform1i(GLES30.glGetUniformLocation(program, "uTex"), 0)
         GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(program, "uTransform"), 1, false, transform, 0)
-        val film = look != null && shownLook != null
+        GLES30.glUniform2f(GLES30.glGetUniformLocation(program, "uKeep"), crop.keepX, crop.keepY)
+        val film = withLook && look != null && shownLook != null
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, lookTex)
         GLES30.glUniform1i(GLES30.glGetUniformLocation(program, "uLut"), 1)
@@ -174,10 +216,11 @@ class PreviewRenderer(
 
         private const val VERTEX = """#version 300 es
 uniform mat4 uTransform;
+uniform vec2 uKeep;
 out vec2 vUv;
 void main() {
     vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
-    vUv = (uTransform * vec4(p, 0.0, 1.0)).xy;
+    vUv = (uTransform * vec4((p - 0.5) * uKeep + 0.5, 0.0, 1.0)).xy;
     gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }
 """

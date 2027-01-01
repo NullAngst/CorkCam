@@ -18,7 +18,6 @@ data class AppSettings(
     val theme: ThemeChoice = ThemeChoice.DARK,
     val followSystem: Boolean = true,
     val darkVariant: ThemeChoice = ThemeChoice.DARK,
-    val cameraAlwaysDark: Boolean = true,
     val storageUri: String = "",
     val lutUri: String = "",
     val profileUri: String = "",
@@ -40,7 +39,6 @@ data class AppSettings(
     val showZebras: Boolean = false,
     val showLevel: Boolean = false,
     val showGrid: Boolean = false,
-    val showFrameLines: Boolean = true,
     val focusPeaking: Boolean = true,
     val focusScreenOverlay: Boolean = true,
     val exportPng: Boolean = true,
@@ -73,7 +71,6 @@ class SettingsStore(context: Context) {
             theme = enum("theme", ThemeChoice.entries.toTypedArray(), d.theme),
             followSystem = prefs.getBoolean("follow_system", d.followSystem),
             darkVariant = enum("dark_variant", ThemeChoice.entries.toTypedArray(), d.darkVariant),
-            cameraAlwaysDark = prefs.getBoolean("camera_always_dark", d.cameraAlwaysDark),
             storageUri = prefs.getString("storage_uri", "") ?: "",
             lutUri = prefs.getString("lut_uri", "") ?: "",
             profileUri = prefs.getString("profile_uri", "") ?: "",
@@ -93,7 +90,6 @@ class SettingsStore(context: Context) {
             showZebras = prefs.getBoolean("show_zebras", d.showZebras),
             showLevel = prefs.getBoolean("show_level", d.showLevel),
             showGrid = prefs.getBoolean("show_grid", d.showGrid),
-            showFrameLines = prefs.getBoolean("show_frame_lines", d.showFrameLines),
             focusPeaking = prefs.getBoolean("focus_peaking", d.focusPeaking),
             focusScreenOverlay = prefs.getBoolean("focus_screen_overlay", d.focusScreenOverlay),
             exportPng = prefs.getBoolean("export_png", d.exportPng),
@@ -111,7 +107,6 @@ class SettingsStore(context: Context) {
             .putString("theme", s.theme.name)
             .putBoolean("follow_system", s.followSystem)
             .putString("dark_variant", s.darkVariant.name)
-            .putBoolean("camera_always_dark", s.cameraAlwaysDark)
             .putString("storage_uri", s.storageUri)
             .putString("lut_uri", s.lutUri)
             .putString("profile_uri", s.profileUri)
@@ -131,7 +126,6 @@ class SettingsStore(context: Context) {
             .putBoolean("show_zebras", s.showZebras)
             .putBoolean("show_level", s.showLevel)
             .putBoolean("show_grid", s.showGrid)
-            .putBoolean("show_frame_lines", s.showFrameLines)
             .putBoolean("focus_peaking", s.focusPeaking)
             .putBoolean("focus_screen_overlay", s.focusScreenOverlay)
             .putBoolean("export_png", s.exportPng)

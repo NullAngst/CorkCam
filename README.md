@@ -8,8 +8,9 @@ It is built for the Pixel 11 Pro XL. Other Android 14+ phones with Camera2 RAW s
 
 - Shoots RAW (DNG) with the phone's rear cameras. Auto by default; shutter priority, aperture priority and manual when you want them. Auto picks the shutter speed the film camera would use with the loaded film, and the phone shoots at that speed with the lowest ISO it can, so the grain you see is the film's and not the sensor's. It uses a slower handheld shutter when the lens has optical stabilization, and stacks several frames once the phone's own ISO gets high.
 - Emulates four layers you can mix: camera body, lens, film color, grain. Four presets: Camera + lens + film, Camera + film, Film, Grain.
-- Shows the loaded film's colors in the viewfinder.
-- Develops frames in the background while you keep shooting. New shots show up in the gallery right away with a spinner and fill in when done, the gallery shows a progress bar, and the gallery button on the camera screen shows how many are still processing. Nothing is baked in: every frame is a DNG plus a recipe file, and edit mode only changes the recipe.
+- The camera screen works like an SLR: the viewfinder has a needle for the f-stop, and the film and the lens are buttons. Held sideways, the controls turn and move to where your hands are.
+- Shows the loaded film's colors in the viewfinder, and the film list shows what you're pointing at on every film at once.
+- Develops frames in the background while you keep shooting. New shots show up in the gallery right away with a spinner and fill in when done, the gallery shows a progress bar, and the gallery button on the camera screen shows a negative of your shot until it's done, with the number still processing when there's more than one. Nothing is baked in: every frame is a DNG plus a recipe file, and edit mode only changes the recipe.
 - Edit mode has a Basic panel (white balance, exposure, levels, lens correction, LUT, grain, crop) and an Advanced panel for the Darktable modules. Tap a slider's value to reset it, long-press the value to type an exact number.
 - Exports PNG, JPG or both into their own folders, named after the frame (`IMG_20261215_223321_616` exports as `CorkCam_20261215_223321_616.png`). Nothing goes to the camera roll.
 - Tap a frame in the gallery for the full-screen viewer: swipe between frames, pinch or double-tap to zoom, and Edit, Export, Share or Delete. Share sends the JPG export (or the PNG if there's no JPG), exporting first if needed; it never shares the DNG.
@@ -30,8 +31,34 @@ It is built for the Pixel 11 Pro XL. Other Android 14+ phones with Camera2 RAW s
 1. Install the APK from the Releases page.
 2. Open CorkCam and allow the camera.
 3. Make a folder in Pictures (I use `Pictures/CorkCam`) and pick it when asked. CorkCam creates `RAW`, `PNG-Export` and `JPG-Export` inside it, or reuses them if they exist.
-4. Shoot. That's it for the defaults.
+4. Shoot. That's it for the defaults, and the next section has what each control does.
 5. Optional: in Settings, pick your LUT folder, your profile folder (for `.dtstyle` files) and your camera profiles folder. Each picker asks for exactly one folder. Point the LUT folder at the same one Darktable uses as its LUT 3D root folder, since styles store LUT paths relative to it.
+
+## The camera screen
+
+Hold the phone upright and the controls are under the picture. Hold it sideways and they move to both sides of it: film, lens and gallery on your left, the wheel and the shutter on your right. Every control works the same both ways.
+
+| Control | What it does |
+| --- | --- |
+| Viewfinder | Shows only what's in the frame, in the film's colors. Tap to focus there. Without a film camera it also meters there. |
+| Scale with the needle | The f-stop the AE-1 would use. Red at the ends is light the lens can't handle, and the viewfinder says "Too dark" or "Too bright". |
+| Wheel | The shutter speed. On **A** the app picks it and shows it next to the A. Turn to a speed to set it yourself. |
+| **M**, on the wheel past the A | Turns Manual on and off. It starts from the speed and ISO that Auto had picked. |
+| Film cartridge | Opens the film list. |
+| Lens | Opens the lens list. While it's open, lines in the viewfinder show how much each longer lens would take in. |
+| Mode, at the end of both lists | All the look options: the four modes, grain, camera body and phone camera. |
+| Backlight | The AE-1's backlight button. Tap it when the light is behind your subject, and the photo comes out 1.5 EV brighter. |
+| ISO, in the Backlight button's place in Manual | Turns the wheel into an ISO wheel. Tap it again to go back to shutter speeds. |
+| EV, in the Backlight button's place in Film and Grain modes | Turns the wheel into exposure compensation. |
+| Focus | Switches between autofocus and a focusing ring at the bottom of the picture. |
+| Piece of film | Opens the gallery. It shows the last frame, and a negative of it while it's developing. |
+| Flash, self-timer, gear | Flash off, on or auto. Timer off, 2 or 10 seconds. Settings. |
+
+Film and Grain modes have no film camera to put a needle on, so the phone's own shutter speed and ISO are there instead.
+
+If a camera body of yours has aperture priority, tap an f-stop on the scale to hold it. Turn the wheel back to A to let go. The AE-1 doesn't have it.
+
+The grid, level, histogram, zebras, focus peaking and the focusing screen's circles are in Settings.
 
 ## The four modes
 
@@ -56,7 +83,7 @@ The mode is stored per frame, so you can change it later in edit mode.
 
 [spektrafilm](https://github.com/andreavolpato/spektrafilm) simulates film from the manufacturers' datasheets. CorkCam uses tables baked from it, and in Darktable 5.8 the same two styles use Darktable's own spektrafilm module.
 
-The film's ISO sets the meter, the simulated f-stop and the grain. Faster film gets you faster shutter speeds, and in bright sun the viewfinder says OVER with P3200, since the AE-1 stops at 1/1000 s.
+The film's ISO sets the meter, the simulated f-stop and the grain. Faster film gets you faster shutter speeds, and in bright sun the viewfinder says "Too bright" with P3200, since the AE-1 stops at 1/1000 s.
 
 CineStill 800T is made for tungsten light, but CorkCam develops every frame with the phone's white balance. If you want its blue look in daylight, set White balance to Tungsten in edit mode.
 
@@ -80,7 +107,8 @@ In every mode with film color, the grain comes from the stock's grain styles, ne
      "iso": 100,
      "halation": { "strength": 0.02, "radius": 0.5 },
      "film_lut": "kodak_ektar_100.cube",
-     "spektrafilm": "kodak_ektar_100"
+     "spektrafilm": "kodak_ektar_100",
+     "color": "#2F7FB5"
    }
    ```
 
@@ -91,6 +119,7 @@ What each line does:
 * `halation`: the glow around highlights. Portra has a strength of 0.02, Gold has 0.12 and CineStill has 0.6.
 * `film_lut`: a film simulation table in your LUT folder. Leave it out if your style does the color by itself.
 * `spektrafilm`: the film's name in spektrafilm, so CorkCam knows which table to use for a style with Darktable's spektrafilm module.
+* `color`: the color of the cartridge's label on the camera screen. Without it CorkCam picks one.
 
 To bake a table for another film spektrafilm knows:
 
@@ -172,7 +201,8 @@ The workflow refuses to run on a branch, or when no release exists for the tag y
 
 * The film LUTs for Portra 400 and CineStill 800T are baked with [spektrafilm](https://github.com/andreavolpato/spektrafilm) by Andrea Volpato and licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The full text is in [SPEKTRAFILM_LICENSE.txt](app/src/main/assets/luts/SPEKTRAFILM_LICENSE.txt).
 * Lens measurements come from the [Lensfun](https://github.com/lensfun/lensfun) database, licensed [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
+* The lettering on the camera screen is [Barlow](https://github.com/jpt/barlow) by Jeremy Tribby, licensed under the SIL Open Font License 1.1. The full text is in [BarlowSemiCondensed-OFL.txt](app/src/main/assets/licenses/BarlowSemiCondensed-OFL.txt).
 
 ## License
 
-GPL-3.0, except for the film LUTs in `app/src/main/assets/luts`, which are CC BY-SA 4.0.
+GPL-3.0, except for the film LUTs in `app/src/main/assets/luts`, which are CC BY-SA 4.0, and the font in `app/src/main/res/font`, which is under the SIL Open Font License 1.1.
