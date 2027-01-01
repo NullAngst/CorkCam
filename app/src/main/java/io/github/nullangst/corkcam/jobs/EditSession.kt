@@ -134,13 +134,20 @@ class EditSession(val frame: FrameFile, private val app: CorkCamApp = CorkCamApp
         val uri = app.settings.current.profileUri
         require(FolderGrants.isGranted(app.contentResolver, uri, write = true)) { "Pick a profile folder in Settings first" }
         val look = ModuleStack.build(_recipe.value, app.styles.value)
-        val xml = DtstyleWriter.write(name, description, ModuleStack.toStyleEntries(look))
-        val fileName = name.substringAfterLast('|').replace(Regex("[^A-Za-z0-9 _.-]"), "").trim().replace(' ', '_') + ".dtstyle"
+        val xml = DtstyleWriter.write(name, description, ModuleStack.toStyleEntries(look), listOfNotNull(look.simulation))
+        val base = name.substringAfterLast('|').replace(Regex("[^A-Za-z0-9 _.-]"), "").trim().replace(' ', '_')
         val tree = DocumentFile.fromTreeUri(app, Uri.parse(uri)) ?: error("profile folder unavailable")
-        tree.findFile(fileName)?.delete()
-        val f = tree.createFile("application/xml", fileName) ?: error("could not create $fileName")
-        app.contentResolver.openOutputStream(f.uri)!!.use { it.write(xml.toByteArray()) }
-        fileName
+        fun save(fileName: String, type: String, text: String) {
+            tree.findFile(fileName)?.delete()
+            val f = tree.createFile(type, fileName) ?: error("could not create $fileName")
+            app.contentResolver.openOutputStream(f.uri)!!.use { it.write(text.toByteArray()) }
+        }
+        save("$base.dtstyle", Constants.STYLE_FILE_TYPE, xml)
+        // What a Darktable style has no place for: the film's speed, its glow and its film LUT.
+        val film = app.styles.value.filmFor(_recipe.value.filmStyle)
+            .copy(style = name, halationStrength = look.halationStrength, halationRadius = look.halationRadius, filmLut = look.filmLut)
+        save("$base.film.json", "application/json", film.toJson())
+        "$base.dtstyle"
     }
 
     fun release() {

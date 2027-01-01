@@ -2,7 +2,40 @@
 
 Format: [Better Changelogs](https://github.com/NullAngst/Better_Changelogs)
 
-## 2026.12.23 - v0.7.0 - Code review fixes, build fix
+## 2027.01.01 - v0.8.0 - New films and lenses, exposure and Darktable fixes - Release [here](https://github.com/NullAngst/CorkCam/releases/tag/v0.8.0)
+
+* Added Kodak Portra 400 and CineStill 800T. Their color comes from spektrafilm, which simulates film from the manufacturers' datasheets.
+* Added Kodak Tri-X 400 and Kodak T-Max P3200, the first black and white films.
+* Added the Canon New FD 28mm f/2.8, FD 50mm f/1.4 S.S.C. and New FD 135mm f/2.8.
+* Added film profiles (`*.film.json`), which hold a stock's ISO, halation and film LUT. A stock without one gets its ISO from the number in its name.
+* Added `glow` and `tint` to lens profiles.
+* Added support for styles from Darktable 5.8.
+* Changed the viewfinder to show the loaded film's own colors. It showed a rough Gold 200 for every film before.
+* Changed Auto to pick the shutter speed the film camera would use, with the phone's ISO as low as that speed allows. The film's grain no longer has as much sensor noise under it.
+* Changed the viewfinder readout to the film camera's shutter speed, ISO and f-stop when a camera or lens is on.
+* Changed automatic stacking to start by the phone's own ISO, whichever film is loaded.
+* Changed Save as style to also save a film profile, so the new look keeps its ISO, halation and film LUT.
+* Changed the recipe format. Older frames open fine, but v0.7.0 and older can't read frames shot or edited with this version.
+* Changed thumbnails to develop again once after the update.
+* Fixed every film being metered at ISO 200, whatever its speed.
+* Fixed Auto showing UNDER and developing with the lens wide open in normal indoor and evening light.
+* Fixed Auto photos coming out 0.3 EV darker than metered. Auto underexposes that much to protect highlights, and developing now lifts it back. Frames you already took keep their brightness.
+* Fixed the grain not following a change of film in edit mode.
+* Fixed the exposure, rgb levels and LUT 3D modules never loading from a Darktable 5.6 style.
+* Fixed modules with one of Darktable 5.8's new flexi masks being applied to the whole photo. They're skipped like any other mask.
+* Fixed Save as style and the copy button in Settings making files that end in `.dtstyle.xml`, which CorkCam doesn't list. If your profile folder has any, rename them to end in `.dtstyle`.
+* Fixed Darktable dropping the levels from a style saved in CorkCam.
+* Fixed a style's own rgb levels being overwritten by the Levels sliders in edit mode when nobody had touched them.
+* Fixed lens distortion being a fraction of what the profile says, about a fifth for a 50mm, and the red and blue fringes being swapped. Frames with a lens on look slightly different than before.
+* Fixed corner falloff moving along with the crop when you cropped a frame. Cropping now enlarges the grain too, like a bigger print would.
+* Fixed halation and flare looking different in the 1:1 view than in the export.
+* Fixed square glows around small bright lights.
+* Fixed the Before view in edit mode still having the film's tone and halation.
+* Fixed a lens missing from the profiles folder being replaced by whichever one came first in the list. It falls back to the 50mm f/1.8 now.
+
+Why: The app treated every film as Gold 200 and every lens as the 50mm f/1.8, so that had to be fixed before there could be more of either.
+
+## 2026.12.23 - v0.7.0 - Code review fixes, build fix - Release [here](https://github.com/NullAngst/CorkCam/releases/tag/v0.7.0)
 
 * Fixed builds failing after the AndroidX and Compose updates: the app now compiles against Android SDK 37.1. It still targets SDK 36.
 * Fixed a lens change during a capture being able to reconfigure the camera mid-shot.
@@ -22,7 +55,7 @@ Format: [Better Changelogs](https://github.com/NullAngst/Better_Changelogs)
 
 Why: A code review found these, and main stopped building after the December AndroidX and Compose updates.
 
-## 2026.12.16 - v0.6.0 - Background 50 MP saves
+## 2026.12.16 - v0.6.0 - Background 50 MP saves - Release [here](https://github.com/NullAngst/CorkCam/releases/tag/v0.6.0)
 
 * Changed 50 MP frames to save in the background. The shutter is ready again once the frame is copied out of the camera, instead of after the remosaic and write (about 3 seconds).
 * Added a limit of two 50 MP saves waiting at once (about 100 MB each). A shot beyond that waits for a slot.
@@ -38,14 +71,14 @@ Why: The 50 MP remosaic and write blocked the shutter for about 3 seconds per sh
 
 Why: The sensor buffer had moved past the shot by the time the 50 MP write finished.
 
-## 2026.12.16 - v0.5.0 - Quad-Bayer remosaic
+## 2026.12.16 - v0.5.0 - Quad-Bayer remosaic - Release [here](https://github.com/NullAngst/CorkCam/releases/tag/v0.5.0)
 
 * Fixed purple 50 MP photos. The Pixel 11 Pro XL's 50 MP RAW is quad-Bayer (each 2x2 block one color), so CorkCam now detects quad-Bayer data and remosaics it into the sensor's Bayer layout before writing the DNG, which Darktable needs too.
 * Changed 50 MP frames to gain luminance detail over the binned 12 MP crop (about 2 dB in tests on real photos). Color detail stays about the same, and noise per pixel is higher, since binning averages four pixels.
 
 Why: The full-resolution layout detection in v0.4.0 showed every color site reading the same, which only quad-Bayer data does.
 
-## 2026.12.16 - v0.4.0 - Crash fix, 50 MP levels and layout
+## 2026.12.16 - v0.4.0 - Crash fix, 50 MP levels and layout - Release [here](https://github.com/NullAngst/CorkCam/releases/tag/v0.4.0)
 
 * Fixed a crash when a develop finished before Android had started the background service. The service now stops itself once the queue is idle.
 * Fixed a DNG whose write failed being left empty in RAW. Empty DNGs are now skipped and cleaned up.
@@ -54,14 +87,14 @@ Why: The full-resolution layout detection in v0.4.0 showed every color site read
 
 Why: A crash report and debug log from the Pixel 11 Pro XL. A failed 50 MP write left an empty DNG, its thumbnail failed instantly, and the queue stopped the service before it had started.
 
-## 2026.12.16 - v0.3.0 - 50 MP DNG writing, top bar fix
+## 2026.12.16 - v0.3.0 - 50 MP DNG writing, top bar fix - Release [here](https://github.com/NullAngst/CorkCam/releases/tag/v0.3.0)
 
 * Fixed 50 MP DNGs failing to write. DngCreator refuses frames bigger than the sensor size the phone officially reports, so it now writes the metadata around a blank 12 MP frame and the app rebuilds the DNG with the 50 MP samples.
 * Fixed the camera screen's top bar pushing the flash, timer and settings buttons off screen. The look chip shortens its label instead.
 
 Why: The Pixel 11 Pro XL delivered 50 MP frames, but DngCreator rejected them.
 
-## 2026.12.16 - v0.2.0 - UX overhaul, image quality, experimental 50 MP RAW
+## 2026.12.16 - v0.2.0 - UX overhaul, image quality, experimental 50 MP RAW - Release [here](https://github.com/NullAngst/CorkCam/releases/tag/v0.2.0)
 
 * Added a new app icon: a film strip bent into a ring around an aperture iris, with a one-color version for themed icons.
 * Changed the mode names to say what's on (Camera + lens + film, Camera + film, Film, Grain), with a line explaining each in the look picker.
@@ -94,7 +127,7 @@ Why: The Pixel 11 Pro XL test shots ran at ISO 1000 to 1400 indoors because Auto
 
 Why: Testing on a Pixel 11 Pro XL and a Pixel 10a. There was no sign a shot was processing, and the ring sat exactly where the softness blur switched on.
 
-## 2026.12.15 - v0.1.0 - Build tooling update
+## 2026.12.15 - v0.1.0 - Build tooling update - Release [here](https://github.com/NullAngst/CorkCam/releases/tag/v0.1.0)
 
 * Changed the Android Gradle Plugin from 8.12.0 to 9.5.3, to match the Gradle 9.9.4 wrapper.
 * Removed the separate Kotlin Android plugin, since AGP 9 has Kotlin built in.

@@ -18,45 +18,13 @@ object Lut3dApply {
 
     private val program by lazy {
         GlProgram(
-            "lut3d", GlslCommon.HEADER + GlslCommon.COLOR + """
+            "lut3d", GlslCommon.HEADER + GlslCommon.COLOR + GlslCommon.LUT3D + """
 uniform sampler2D uIn;
-uniform sampler3D uLut;
-uniform float uN;
 uniform int uSpace;
 uniform int uInterp;
 uniform vec3 uDomainMin;
 uniform vec3 uDomainMax;
 uniform float uStrength;
-
-vec3 fetch(ivec3 i) { return texelFetch(uLut, i, 0).rgb; }
-
-vec3 tetra(vec3 t) {
-    vec3 p = t * (uN - 1.0);
-    ivec3 i0 = ivec3(min(floor(p), vec3(uN - 2.0)));
-    vec3 f = p - vec3(i0);
-    ivec3 i1 = i0 + 1;
-    vec3 c000 = fetch(i0);
-    vec3 c111 = fetch(i1);
-    vec3 r;
-    if (f.r > f.g) {
-        if (f.g > f.b) {
-            r = c000 + f.r * (fetch(ivec3(i1.x, i0.y, i0.z)) - c000) + f.g * (fetch(ivec3(i1.x, i1.y, i0.z)) - fetch(ivec3(i1.x, i0.y, i0.z))) + f.b * (c111 - fetch(ivec3(i1.x, i1.y, i0.z)));
-        } else if (f.r > f.b) {
-            r = c000 + f.r * (fetch(ivec3(i1.x, i0.y, i0.z)) - c000) + f.b * (fetch(ivec3(i1.x, i0.y, i1.z)) - fetch(ivec3(i1.x, i0.y, i0.z))) + f.g * (c111 - fetch(ivec3(i1.x, i0.y, i1.z)));
-        } else {
-            r = c000 + f.b * (fetch(ivec3(i0.x, i0.y, i1.z)) - c000) + f.r * (fetch(ivec3(i1.x, i0.y, i1.z)) - fetch(ivec3(i0.x, i0.y, i1.z))) + f.g * (c111 - fetch(ivec3(i1.x, i0.y, i1.z)));
-        }
-    } else {
-        if (f.b > f.g) {
-            r = c000 + f.b * (fetch(ivec3(i0.x, i0.y, i1.z)) - c000) + f.g * (fetch(ivec3(i0.x, i1.y, i1.z)) - fetch(ivec3(i0.x, i0.y, i1.z))) + f.r * (c111 - fetch(ivec3(i0.x, i1.y, i1.z)));
-        } else if (f.b > f.r) {
-            r = c000 + f.g * (fetch(ivec3(i0.x, i1.y, i0.z)) - c000) + f.b * (fetch(ivec3(i0.x, i1.y, i1.z)) - fetch(ivec3(i0.x, i1.y, i0.z))) + f.r * (c111 - fetch(ivec3(i0.x, i1.y, i1.z)));
-        } else {
-            r = c000 + f.g * (fetch(ivec3(i0.x, i1.y, i0.z)) - c000) + f.r * (fetch(ivec3(i1.x, i1.y, i0.z)) - fetch(ivec3(i0.x, i1.y, i0.z))) + f.b * (c111 - fetch(ivec3(i1.x, i1.y, i0.z)));
-        }
-    }
-    return r;
-}
 
 void main() {
     vec3 c = texelFetch(uIn, ivec2(gl_FragCoord.xy), 0).rgb;

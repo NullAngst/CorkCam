@@ -84,6 +84,14 @@ object ColorScience {
         0.0389, -0.0685, 1.0296,
     )
 
+    private val SRGB_TO_REC2020 by lazy { Mat3.mul(XYZ_TO_REC2020, Mat3.inv(XYZ_TO_SRGB)) }
+
+    /** Linear sRGB to linear Rec.2020. */
+    fun srgbToRec2020(r: Float, g: Float, b: Float): FloatArray {
+        val v = Mat3.apply(SRGB_TO_REC2020, doubleArrayOf(r.toDouble(), g.toDouble(), b.toDouble()))
+        return floatArrayOf(v[0].toFloat(), v[1].toFloat(), v[2].toFloat())
+    }
+
     fun rec2020To(target: DoubleArray) = Mat3.mul(target, REC2020_TO_XYZ)
 
     fun bradford(srcWhite: DoubleArray, dstWhite: DoubleArray): DoubleArray {

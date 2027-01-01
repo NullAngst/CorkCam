@@ -14,8 +14,8 @@ class BlendParams(
     val blendMode: Int,
     val opacity: Float,
 ) {
-    /** Darktable mask mode bits: 1 enabled, 2 drawn mask, 4 parametric mask, 8 raster. */
-    val usesMask: Boolean get() = (maskMode and (MASK_DRAWN or MASK_CONDITIONAL or MASK_RASTER)) != 0
+    /** Darktable mask mode bits: 1 enabled, 2 drawn mask, 4 parametric mask, 8 raster, 16 flexi mask (5.8). */
+    val usesMask: Boolean get() = (maskMode and (MASK_DRAWN or MASK_CONDITIONAL or MASK_RASTER or MASK_FLEXI)) != 0
 
     val isNormalBlend: Boolean get() = blendMode == BLEND_NORMAL || blendMode == BLEND_NORMAL_BOUNDED
 
@@ -23,6 +23,7 @@ class BlendParams(
         private const val MASK_DRAWN = 2
         private const val MASK_CONDITIONAL = 4
         private const val MASK_RASTER = 8
+        private const val MASK_FLEXI = 16
         private const val BLEND_NORMAL = 0x18
         private const val BLEND_NORMAL_BOUNDED = 0x17
         const val CST_LAB = 2

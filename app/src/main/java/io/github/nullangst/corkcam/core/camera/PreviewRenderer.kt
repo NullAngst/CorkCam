@@ -5,22 +5,22 @@ import android.opengl.GLES11Ext
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.view.Surface
+import io.github.nullangst.corkcam.core.pipeline.ViewfinderLut
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
-/** Viewfinder overlays and look, set from the camera screen. */
+/** Viewfinder overlays, set from the camera screen. */
 data class ViewfinderOptions(
-    val filmLook: Boolean = true,
     val zebras: Boolean = false,
     val peaking: Boolean = true,
     val histogram: Boolean = true,
 )
 
 /**
- * Draws camera preview frames into the viewfinder. A cheap version of the
- * film look runs in the shader so framing happens with roughly the final
+ * Draws camera preview frames into the viewfinder, through the color table of
+ * the loaded film in [look], so framing happens with close to the final
  * colors; zebras and focus peaking are drawn on top. Every few frames a small
  * copy is read back for the histogram.
  */
@@ -31,9 +31,13 @@ class PreviewRenderer(
 ) : GLSurfaceView.Renderer {
 
     @Volatile var options = ViewfinderOptions()
+    /** The film's colors, or null to show the camera's own. */
+    @Volatile var look: ViewfinderLut? = null
+    private var shownLook: ViewfinderLut? = null
 
     private var program = 0
     private var oesTex = 0
+    private var lookTex = 0
     private var surfaceTexture: SurfaceTexture? = null
     private val transform = FloatArray(16)
     private var viewW = 1
@@ -51,6 +55,12 @@ class PreviewRenderer(
         GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
         GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
         program = link(VERTEX, FRAGMENT)
+
+        // Always bound, since a sampler without a texture is undefined even when the shader skips it.
+        GLES30.glGenTextures(1, ids, 0)
+        lookTex = ids[0]
+        shownLook = null
+        upload(ViewfinderLut(1, ByteArray(4)))
 
         GLES30.glGenTextures(1, ids, 0)
         histTex = ids[0]
@@ -79,6 +89,7 @@ class PreviewRenderer(
         st.updateTexImage()
         st.getTransformMatrix(transform)
         val o = options
+        look?.let { if (it !== shownLook) { upload(it); shownLook = it } }
         draw(0, viewW, viewH, o)
         frame++
         if (o.histogram && frame % 8 == 0L) {
@@ -96,6 +107,20 @@ class PreviewRenderer(
         }
     }
 
+    private fun upload(l: ViewfinderLut) {
+        val buf = ByteBuffer.allocateDirect(l.rgba.size).order(ByteOrder.nativeOrder()).put(l.rgba)
+        buf.position(0)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, lookTex)
+        for (p in intArrayOf(GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_TEXTURE_MAG_FILTER)) {
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, p, GLES30.GL_LINEAR)
+        }
+        for (p in intArrayOf(GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_TEXTURE_WRAP_R)) {
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, p, GLES30.GL_CLAMP_TO_EDGE)
+        }
+        GLES30.glTexImage3D(GLES30.GL_TEXTURE_3D, 0, GLES30.GL_RGBA8, l.size, l.size, l.size, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
+    }
+
     private fun draw(fbo: Int, w: Int, h: Int, o: ViewfinderOptions) {
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo)
         GLES30.glViewport(0, 0, w, h)
@@ -104,7 +129,13 @@ class PreviewRenderer(
         GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTex)
         GLES30.glUniform1i(GLES30.glGetUniformLocation(program, "uTex"), 0)
         GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(program, "uTransform"), 1, false, transform, 0)
-        GLES30.glUniform1i(GLES30.glGetUniformLocation(program, "uLook"), if (o.filmLook) 1 else 0)
+        val film = look != null && shownLook != null
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, lookTex)
+        GLES30.glUniform1i(GLES30.glGetUniformLocation(program, "uLut"), 1)
+        GLES30.glUniform1f(GLES30.glGetUniformLocation(program, "uLutSize"), (shownLook?.size ?: 1).toFloat())
+        GLES30.glUniform1i(GLES30.glGetUniformLocation(program, "uLook"), if (film) 1 else 0)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glUniform1i(GLES30.glGetUniformLocation(program, "uZebra"), if (o.zebras) 1 else 0)
         GLES30.glUniform1i(GLES30.glGetUniformLocation(program, "uPeak"), if (o.peaking) 1 else 0)
         GLES30.glUniform2f(GLES30.glGetUniformLocation(program, "uTexel"), 1f / PREVIEW_W, 1f / PREVIEW_H)
@@ -154,7 +185,10 @@ void main() {
         private const val FRAGMENT = """#version 300 es
 #extension GL_OES_EGL_image_external_essl3 : require
 precision mediump float;
+precision mediump sampler3D;
 uniform samplerExternalOES uTex;
+uniform sampler3D uLut;
+uniform float uLutSize;
 uniform int uLook;
 uniform int uZebra;
 uniform int uPeak;
@@ -163,19 +197,10 @@ uniform float uTime;
 in vec2 vUv;
 out vec4 fragColor;
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
-vec3 dec(vec3 c) { return pow(c, vec3(2.2)); }
-vec3 enc(vec3 c) { return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)); }
 void main() {
     vec3 src = texture(uTex, vUv).rgb;
     vec3 c = src;
-    if (uLook == 1) {
-        vec3 lin = dec(c);
-        float y = luma(lin);
-        lin = mix(vec3(y), lin, 1.12);
-        lin *= mix(vec3(1.0), vec3(1.05, 1.0, 0.92), smoothstep(0.25, 0.9, y));
-        lin *= mix(vec3(0.97, 1.0, 1.02), vec3(1.0), smoothstep(0.0, 0.2, y));
-        c = enc(lin) * 0.97 + 0.03;
-    }
+    if (uLook == 1) c = texture(uLut, (clamp(src, 0.0, 1.0) * (uLutSize - 1.0) + 0.5) / uLutSize).rgb;
     if (uPeak == 1) {
         float l = luma(texture(uTex, vUv + vec2(uTexel.x, 0.0)).rgb) - luma(texture(uTex, vUv - vec2(uTexel.x, 0.0)).rgb);
         float m = luma(texture(uTex, vUv + vec2(0.0, uTexel.y)).rgb) - luma(texture(uTex, vUv - vec2(0.0, uTexel.y)).rgb);

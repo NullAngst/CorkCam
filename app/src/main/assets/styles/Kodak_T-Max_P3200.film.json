@@ -1,0 +1,8 @@
+{
+  "style": "film|Kodak T-Max P3200",
+  "iso": 3200,
+  "halation": {
+    "strength": 0.04,
+    "radius": 0.6
+  }
+}

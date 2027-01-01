@@ -37,12 +37,20 @@ void main() {
         return out
     }
 
-    /** Reads an RGBA8 texture into an ARGB_8888 bitmap, row 0 on top. */
-    fun toBitmap(tex8: GlTexture): Bitmap {
+    /** An RGBA8 texture's bytes, row 0 first. */
+    fun readRgba8(tex8: GlTexture): ByteArray = ByteArray(tex8.width * tex8.height * 4).also { read8(tex8).get(it) }
+
+    private fun read8(tex8: GlTexture): ByteBuffer {
         val buf = ByteBuffer.allocateDirect(tex8.width * tex8.height * 4).order(ByteOrder.nativeOrder())
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, tex8.framebuffer())
         GLES30.glReadPixels(0, 0, tex8.width, tex8.height, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
         buf.position(0)
+        return buf
+    }
+
+    /** Reads an RGBA8 texture into an ARGB_8888 bitmap, row 0 on top. */
+    fun toBitmap(tex8: GlTexture): Bitmap {
+        val buf = read8(tex8)
         val bmp = Bitmap.createBitmap(tex8.width, tex8.height, Bitmap.Config.ARGB_8888)
         bmp.copyPixelsFromBuffer(buf)
         return bmp

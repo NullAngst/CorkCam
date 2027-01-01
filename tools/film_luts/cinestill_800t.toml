@@ -1,0 +1,13 @@
+# CineStill 800T is Kodak Vision3 500T without its anti-halation backing, here
+# on Kodak 2383 print film. The glow comes from CorkCam's halation, not the LUT.
+name = "cinestill_800t"
+film_profile = "kodak_vision3_500t"
+print_profiles = ["kodak_2383"]
+input_color_space = "Panasonic V-Log"
+output_color_space = "sRGB"
+topology = "1lut"
+resolution = 33
+
+# See kodak_portra_400.toml.
+[output_gamut_compress]
+lightness_compression = [0.97, 1.0, 2.2]

@@ -4,6 +4,7 @@ import android.graphics.ColorSpace
 import io.github.nullangst.corkcam.BuildConfig
 import io.github.nullangst.corkcam.CorkCamApp
 import io.github.nullangst.corkcam.core.debug.DebugLog
+import io.github.nullangst.corkcam.core.emulation.GrainOffset
 import io.github.nullangst.corkcam.core.emulation.GrainPin
 import io.github.nullangst.corkcam.core.pipeline.steps.OutputEncode
 import io.github.nullangst.corkcam.core.pipeline.steps.OutputSpace
@@ -40,7 +41,7 @@ object ExportJob {
             lens = if (recipe.mode.lens) profiles?.lens(recipe.lensId)?.name ?: "" else "",
             film = if (recipe.mode.filmColor) recipe.filmStyle else "",
             simulatedAperture = recipe.simulatedAperture,
-            grain = if (recipe.grainPin == GrainPin.AUTO) "auto, ${"%+.2f".format(recipe.grainOffsetEv)} EV" else recipe.grainPin.label,
+            grain = if (recipe.grainPin == GrainPin.AUTO) "auto, ${"%+.2f".format(GrainOffset.of(recipe, app.styles.value.filmFor(if (recipe.mode.filmColor) recipe.filmStyle else recipe.grainStyle).iso))} EV" else recipe.grainPin.label,
         )
         val p3 = s.outputSpace == OutputSpace.DISPLAY_P3
 

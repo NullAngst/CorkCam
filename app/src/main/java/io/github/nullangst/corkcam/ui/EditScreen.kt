@@ -185,7 +185,13 @@ fun EditScreen(frameName: String, onBack: () -> Unit, onDeleted: () -> Unit = on
         LookSheet(
             choice = LookChoice(recipe.mode, recipe.filmStyle, recipe.grainStyle, recipe.bodyId, recipe.lensId),
             styles = styles, profiles = profiles, phoneCameras = emptyList(), phoneCameraEq = null,
-            onChange = { c -> change { it.copy(mode = c.mode, filmStyle = c.filmStyle, grainStyle = c.grainStyle, bodyId = c.bodyId, lensId = c.lensId) } },
+            onChange = { c ->
+                change {
+                    // A slower lens can't open as far as the one the frame was shot with.
+                    val f = profiles?.lens(c.lensId)?.clampAperture(it.simulatedAperture.toDouble())?.toFloat() ?: it.simulatedAperture
+                    it.copy(mode = c.mode, filmStyle = c.filmStyle, grainStyle = c.grainStyle, bodyId = c.bodyId, lensId = c.lensId, simulatedAperture = f)
+                }
+            },
             onPhoneCamera = {},
             onDismiss = { showLook = false },
         )

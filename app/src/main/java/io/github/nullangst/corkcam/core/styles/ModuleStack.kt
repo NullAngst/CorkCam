@@ -2,12 +2,13 @@ package io.github.nullangst.corkcam.core.styles
 
 import io.github.nullangst.corkcam.core.Constants
 import io.github.nullangst.corkcam.core.emulation.GrainBlend
+import io.github.nullangst.corkcam.core.emulation.GrainOffset
 import io.github.nullangst.corkcam.core.emulation.GrainSettings
 import io.github.nullangst.corkcam.core.storage.Recipe
 import io.github.nullangst.corkcam.core.styles.decoders.ExposureV6
 import io.github.nullangst.corkcam.core.styles.decoders.GrainV2
 import io.github.nullangst.corkcam.core.styles.decoders.Lut3dV3
-import io.github.nullangst.corkcam.core.styles.decoders.RgbLevelsV2
+import io.github.nullangst.corkcam.core.styles.decoders.RgbLevelsV1
 import io.github.nullangst.corkcam.core.styles.decoders.SigmoidV3
 
 /** The LUT step's settings, resolved. */
@@ -23,6 +24,10 @@ class EffectiveLook(
     val levels: ModuleParams,
     val sigmoid: ModuleParams,
     val lut: LutChoice?,
+    /** Film simulation table that draws the stock's color and tone in place of [sigmoid]. Empty for none. */
+    val filmLut: String,
+    /** Darktable's film simulation module, kept for "Save as style". */
+    val simulation: DtPlugin?,
     val grain: GrainSettings?,
     val halationStrength: Float,
     val halationRadius: Float,
@@ -37,10 +42,12 @@ class EffectiveLook(
 object ModuleStack {
 
     private val colorOps = setOf("colorequal", "colorbalancergb", "rgbcurve")
+    private val UNCHANGED = Recipe()
 
     fun build(recipe: Recipe, library: StyleLibrary): EffectiveLook {
         val mode = recipe.mode
         val film = if (mode.filmColor) library.get(recipe.filmStyle) else null
+        val stock = film?.let { library.filmFor(recipe.filmStyle) }
 
         val styleModules = film?.modules ?: emptyList()
         val colorModules = styleModules
@@ -56,14 +63,15 @@ object ModuleStack {
         val exposureEv = recipe.exposureEv + (styleExposure?.f("exposure") ?: 0f)
         val exposureBlack = styleExposure?.f("black") ?: 0f
 
-        val levels = (film?.first("rgblevels")?.params?.copy() ?: RgbLevelsV2.defaults()).also {
-            it.set("levels_0_0", recipe.levelsBlack)
-            it.set("levels_0_1", recipe.levelsGrey)
-            it.set("levels_0_2", recipe.levelsWhite)
+        // The Basic panel's levels win over the style's once they have been moved.
+        val levels = (film?.first("rgblevels")?.params?.copy() ?: RgbLevelsV1.defaults()).also {
+            if (recipe.levelsBlack != UNCHANGED.levelsBlack) it.set("levels_0_0", recipe.levelsBlack)
+            if (recipe.levelsGrey != UNCHANGED.levelsGrey) it.set("levels_0_1", recipe.levelsGrey)
+            if (recipe.levelsWhite != UNCHANGED.levelsWhite) it.set("levels_0_2", recipe.levelsWhite)
             applyOverrides(it, recipe)
         }
 
-        val sigmoid = (film?.first("sigmoid")?.params?.copy() ?: defaultSigmoid(mode.filmColor)).also {
+        val sigmoid = (film?.first("sigmoid")?.params?.copy() ?: defaultSigmoid(film != null)).also {
             applyOverrides(it, recipe)
         }
 
@@ -91,16 +99,19 @@ object ModuleStack {
             levels = levels,
             sigmoid = sigmoid,
             lut = lut,
+            filmLut = stock?.filmLut ?: "",
+            simulation = film?.simulation?.plugin,
             grain = grain,
-            halationStrength = if (mode.filmColor) recipe.halationStrength else 0f,
-            halationRadius = recipe.halationRadius,
+            halationStrength = stock?.let { recipe.halationStrength ?: it.halationStrength } ?: 0f,
+            halationRadius = recipe.halationRadius ?: stock?.halationRadius ?: Constants.FILM_HALATION_RADIUS,
         )
     }
 
     private fun resolveGrain(recipe: Recipe, library: StyleLibrary, film: DecodedStyle?): GrainSettings? {
         val familyName = if (film != null) recipe.filmStyle else recipe.grainStyle
         library.grainFamily(familyName)?.let {
-            return GrainBlend.settingsFor(it, recipe.grainOffsetEv.toDouble(), recipe.grainPin, recipe.grainAmount)
+            val offset = GrainOffset.of(recipe, library.filmFor(familyName).iso)
+            return GrainBlend.settingsFor(it, offset, recipe.grainPin, recipe.grainAmount)
         }
         // No grain styles for this stock: fall back to a grain module inside the style itself.
         val own = (film ?: library.get(recipe.grainStyle))?.first("grain") ?: return null
@@ -131,7 +142,7 @@ object ModuleStack {
         }
     }
 
-    /** The current look as style entries, for "Save as style". */
+    /** The current look as style entries, for "Save as style". The film simulation goes in separately, as it was read. */
     fun toStyleEntries(look: EffectiveLook): List<DtstyleWriter.Entry> {
         val out = mutableListOf<DtstyleWriter.Entry>()
         if (look.exposureEv != 0f || look.exposureBlack != 0f) {
@@ -142,7 +153,8 @@ object ModuleStack {
         }
         look.colorModules.forEach { out += DtstyleWriter.Entry(it.params, it.opacity) }
         out += DtstyleWriter.Entry(look.levels)
-        out += DtstyleWriter.Entry(look.sigmoid)
+        // With a film simulation, Darktable's sigmoid has to be off: both are tone mappers.
+        out += DtstyleWriter.Entry(look.sigmoid, enabled = look.filmLut.isEmpty())
         look.lut?.let { l ->
             out += DtstyleWriter.Entry(Lut3dV3.defaults().also {
                 it.set("filepath", l.path)

@@ -52,6 +52,9 @@ object CameraProfileReader {
             lateralColorBlue = lc?.optDouble("blue", 1.0) ?: 1.0,
             distortion = o.optDouble("distortion", 0.0),
             flare = o.optDouble("flare", 0.0),
+            glow = o.optJSONArray("glow").apertureValues(),
+            tint = o.optJSONArray("tint")?.doubles()?.also { require(it.size == 3) { "tint needs three values" } }
+                ?: listOf(1.0, 1.0, 1.0),
         )
     }
 

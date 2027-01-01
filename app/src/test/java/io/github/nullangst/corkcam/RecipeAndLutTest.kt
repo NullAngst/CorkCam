@@ -1,6 +1,7 @@
 package io.github.nullangst.corkcam
 
 import io.github.nullangst.corkcam.core.emulation.EmulationMode
+import io.github.nullangst.corkcam.core.emulation.GrainOffset
 import io.github.nullangst.corkcam.core.emulation.GrainPin
 import io.github.nullangst.corkcam.core.luts.CubeParser
 import io.github.nullangst.corkcam.core.luts.HaldClutParser
@@ -26,9 +27,34 @@ class RecipeAndLutTest {
             lutPath = "kodak/portra.cube",
             crop = CropRect(0.1f, 0.2f, 0.9f, 0.8f),
             overrides = mapOf("colorequal.sat_red" to 1.3f),
-            capture = CaptureInfo(cameraId = "0", rawPath = "cropped_raw", iso = 400, timestamp = 123L),
+            halationStrength = 0.4f,
+            capture = CaptureInfo(
+                cameraId = "0", rawPath = "cropped_raw", iso = 400, timestamp = 123L,
+                boxIso = 3200, filmMarginEv = -0.5f, filmMeterOffsetEv = 1.5f, exposureBiasEv = -0.3f,
+            ),
         )
         assertEquals(r, RecipeSchema.fromJson(RecipeSchema.toJson(r)))
+    }
+
+    @Test
+    fun schema1RecipesKeepTheirLookAndLearnTheirLight() {
+        // As v0.7.0 wrote it: ISO 400 on a fixed ISO 200 film, so pushed a stop.
+        val old = """{"schema": 1, "mode": "FULL", "film_style": "film|Kodak Gold 200", "grain_offset_ev": -1.0,
+            "halation": {"strength": 0.11999999731779099, "radius": 0.6000000238418579},
+            "capture": {"iso": 400, "ev100": 5.0, "exposure_seconds": 0.01}}"""
+        val r = RecipeSchema.fromJson(old)
+        assertEquals(null, r.halationStrength)
+        assertEquals(null, r.halationRadius)
+        assertEquals(-1.0, GrainOffset.of(r, 200), 1e-4)
+        assertEquals(0.0, GrainOffset.of(r, 400), 1e-4)
+        assertEquals(0.0, GrainOffset.of(r, 3200), 1e-4)
+        assertEquals(-2.0, GrainOffset.of(r, 100), 1e-4)
+        assertEquals(0f, r.capture.exposureBiasEv, 0f)
+        // Halation somebody set by hand stays.
+        assertEquals(0.5f, RecipeSchema.fromJson("""{"schema": 1, "halation": {"strength": 0.5, "radius": 0.6}}""").halationStrength)
+        // An import has no light reading, so its offset never moves.
+        val import = RecipeSchema.fromJson("""{"schema": 1, "grain_offset_ev": 0.0, "capture": {"iso": 800}}""")
+        assertEquals(0.0, GrainOffset.of(import, 100), 1e-6)
     }
 
     @Test

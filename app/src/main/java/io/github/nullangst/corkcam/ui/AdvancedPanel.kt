@@ -46,11 +46,16 @@ fun AdvancedPanel(recipe: Recipe, look: EffectiveLook, onChange: ((Recipe) -> Re
         }
         if (!open) return@Column
 
-        val modules = look.colorModules.map { it.params } + listOfNotNull(look.sigmoid, look.vignette?.params)
+        // A film simulation has its own tone curve, so the sigmoid controls would do nothing.
+        val sigmoid = look.sigmoid.takeIf { look.filmLut.isEmpty() }
+        val modules = look.colorModules.map { it.params } + listOfNotNull(sigmoid, look.vignette?.params)
         val seen = mutableSetOf<String>()
         for (p in modules) {
             if (!seen.add(p.operation)) continue
             ModuleSection(MODULE_TITLES[p.operation] ?: p.operation, p, recipe, onChange)
+        }
+        if (sigmoid == null) {
+            Text("This stock's color and tone come from a film simulation. Use Exposure and Levels to adjust it.", style = MaterialTheme.typography.bodySmall)
         }
         if (look.colorModules.any { it.params.operation == "rgbcurve" }) {
             Text("Curves from the style are applied; edit their points in Darktable.", style = MaterialTheme.typography.bodySmall)
@@ -58,8 +63,8 @@ fun AdvancedPanel(recipe: Recipe, look: EffectiveLook, onChange: ((Recipe) -> Re
 
         if (recipe.mode.filmColor) {
             PanelTitle("Halation")
-            SliderRow("Strength", recipe.halationStrength, 0f..1f, { v -> onChange { it.copy(halationStrength = v) } }, default = Constants.FILM_HALATION_STRENGTH)
-            SliderRow("Radius", recipe.halationRadius, 0.1f..3f, { v -> onChange { it.copy(halationRadius = v) } }, default = Constants.FILM_HALATION_RADIUS) { "%.1f%%".format(it) }
+            SliderRow("Strength", look.halationStrength, 0f..1f, { v -> onChange { it.copy(halationStrength = v) } }, onReset = { onChange { it.copy(halationStrength = null) } })
+            SliderRow("Radius", look.halationRadius, 0.1f..3f, { v -> onChange { it.copy(halationRadius = v) } }, onReset = { onChange { it.copy(halationRadius = null) } }) { "%.1f%%".format(it) }
         }
         look.grain?.let { g ->
             PanelTitle("Grain")

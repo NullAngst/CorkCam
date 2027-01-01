@@ -5,11 +5,11 @@ import io.github.nullangst.corkcam.core.styles.f32
 import io.github.nullangst.corkcam.core.styles.i32
 
 /**
- * Darktable rgb levels, parameter version 2. `levels_c_k` is channel c
+ * Darktable rgb levels, parameter version 1. `levels_c_k` is channel c
  * (0 = linked or red, 1 green, 2 blue) and k (0 black, 1 grey, 2 white).
  */
-val RgbLevelsV2 = StructLayout(
-    "rgblevels", 2, listOf(
+val RgbLevelsV1 = StructLayout(
+    "rgblevels", 1, listOf(
         i32("autoscale", 0),
         i32("preserve_colors", 0),
         f32("levels_0_0", "Black point", 0f, 1f, 0f, 100f, editable = true),

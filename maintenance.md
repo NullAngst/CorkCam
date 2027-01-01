@@ -1,40 +1,62 @@
 # Maintenance
 
-A check every couple of months. It takes about an hour, most of it on the phone.
+How to check CorkCam every couple of months. It takes about an hour, most of it on the phone.
 
 Last checked: not yet
 
-## 1. Dependencies
+## What can go stale
 
-1. Open the Dependabot pull requests. Merge the ones whose checks pass.
-2. If a Gradle plugin or Kotlin update fails the build, read the error annotations on the checks run, fix, and merge.
-3. AGP, Kotlin and the Gradle wrapper come in one grouped pull request. Merge it whole or not at all: a new wrapper with an old AGP (or the reverse) breaks every build.
-4. If an AndroidX or Compose update fails `checkDebugAarMetadata` with "requires ... to compile against version X or later", raise `compileSdk` in `app/build.gradle.kts` to X. A version like 37.1 is written as `release(37) { minorApiLevel = 1 }`. A passing check run means it worked.
+* Gradle, Kotlin, AndroidX and Compose versions in `gradle/libs.versions.toml`. If they drift apart, every build fails.
+* `compileSdk` and `targetSdk` in `app/build.gradle.kts`. New AndroidX releases refuse to build against an old SDK.
+* Android's camera behavior: cropped RAW, full-resolution RAW and `DngCreator`. An Android update can change which RAW mode works.
+* Darktable's module versions in `app/src/main/java/io/github/nullangst/corkcam/core/styles/ModuleOrder.kt`. When Darktable raises one, CorkCam skips that module in every new style.
+* The film LUTs in `app/src/main/assets/luts`. They keep working, but spektrafilm's film models get better over time.
 
-## 2. Android and Camera2
+## Every couple of months
 
-1. Read the Android release notes for the newest version. Look for changes to Camera2, `DngCreator`, stream use cases (cropped RAW), foreground services and the Storage Access Framework.
-2. If a new Android version is out, raise `compileSdk` and `targetSdk` in `app/build.gradle.kts`, build, and fix what breaks.
+### Dependencies
 
-## 3. Darktable
+1. Merge the Dependabot pull requests whose checks pass. AGP, Kotlin and the Gradle wrapper come in one grouped pull request. Merge it whole or not at all, since a new wrapper with an old AGP (or the reverse) breaks every build.
+2. Look at the newest run of the **Checks** workflow on `main`. It should be green.
 
-1. Check the latest Darktable release notes for parameter version bumps in: exposure, rgb levels, LUT 3D, sigmoid, color balance rgb, color equalizer, rgb curve, vignetting, grain.
-2. For any bump, add the new layout in `app/src/main/java/.../core/styles/decoders/`, register it in `ModuleOrder.kt`, and add a test with a style saved from the new Darktable.
-3. Re-export the Kodak Gold 200 styles from the current Darktable into a scratch folder and confirm CorkCam reads them with nothing skipped (Settings shows skipped modules).
+### Android
 
-## 4. On the phone
+3. Read the release notes of the newest Android version for changes to Camera2, `DngCreator`, stream use cases (cropped RAW), foreground services and the Storage Access Framework. Nothing CorkCam uses should be removed or restricted.
+4. If there's a new Android version, raise `compileSdk` and `targetSdk` in a pull request. The checks should pass.
 
-1. Turn on Debug in Settings.
-2. Shoot in each mode: Camera + lens + film, Camera + film, Film, Grain. Shoot once with stack mode on, and once in a dark room in Auto to check it stacks on its own. Shoot with each phone camera in Camera + film mode.
-3. Open a frame in edit mode, change a few Basic and Advanced settings, export PNG and JPG.
-4. Download the debug log. Check:
-   - which RAW mode was used (`path=`), whether `cropped_raw` or `max_res` fell back (`doesn't work here` lines), and the `format=` of full-resolution sessions,
-   - develop and export times,
-   - any `ERROR` lines.
-5. Open the exports on a computer and in Darktable: check the PNG and JPG metadata and that a style saved from CorkCam imports cleanly.
-6. Open a 50mm DNG in Darktable and compare its detail with CorkCam's export of the same frame; RCD in both should look alike.
-7. Swipe through the viewer, share one frame to another app, and force-stop the app during a batch export to check it resumes on the next launch.
+### Darktable
 
-## 5. Release
+5. Read the notes of the newest Darktable release for new parameter versions of exposure, rgb levels, LUT 3D, sigmoid, color balance rgb, color equalizer, rgb curve, vignetting and grain. The number is in `DT_MODULE_INTROSPECTION` near the top of `src/iop/<module>.c`. Each one should be in `ModuleOrder.kt`.
+6. Import the Kodak Gold 200 styles into the newest Darktable, export them again, put those in the profile folder, and look at them in Settings. They should be listed with nothing skipped.
+7. Save a look in CorkCam with **Save as style**. It should show up in the film list. Import it in Darktable too, where it should apply without a message about a module's version.
+8. Apply the bundled Portra 400 style in Darktable. The spektrafilm module should turn on with Portra 400 chosen, and the photo should look close to CorkCam's.
 
-If anything changed, add an entry to `CHANGELOG.md` ([Better Changelogs](https://github.com/NullAngst/Better_Changelogs) format), follow "Making a release" in the README, and change the "Last checked" date at the top. Releases bump the minor version (1.5.0 to 1.6.0); after x.9.0 comes the next major.
+### On the phone
+
+9. Turn on Debug in Settings.
+10. Take a photo with each film. The viewfinder should change to the film's colors, and the photo should match it.
+11. Take a photo with each lens, and one with each phone camera in Camera + film mode. The 135mm should use the telephoto, which is the `physical=` number in the debug log.
+12. Shoot in all four modes, and once with stacking on. Every frame should finish developing.
+13. Shoot in Auto outdoors and in a normally lit room. The viewfinder shouldn't say UNDER in either.
+14. Shoot in Auto in a dark room. The viewfinder should say STACK.
+15. Open a frame in edit mode, change the film, a few Basic and Advanced settings and the crop, and export PNG and JPG. Both should match the editor and have their metadata.
+16. Swipe through the viewer and share a frame to another app. The other app should get the JPG.
+17. Force-stop CorkCam during a batch export. The export should carry on at the next launch.
+18. Download the debug log. `path=` should show the same RAW modes as last time, develop and export times should be about the same, and there should be no `ERROR` lines.
+19. Open a 50mm DNG in Darktable next to CorkCam's export of it. The detail should look alike, since both use RCD.
+20. Change the "Last checked" date at the top.
+
+## If something is wrong
+
+* `checkDebugAarMetadata` fails with "requires ... to compile against version X or later": raise `compileSdk` in `app/build.gradle.kts` to X. A version like 37.1 is written as `release(37) { minorApiLevel = 1 }`.
+* A Gradle or Kotlin update fails the build: read the error annotations on the checks run, and fix it in the same pull request.
+* A style's info says a module is "newer than the supported" version: add the new layout in `core/styles/decoders/`, keep the old one, list both versions in `ModuleOrder.kt`, and add a test for it in `DarktableVersionsTest.kt`.
+* A style's info says "no film profile has a film LUT baked from this stock": bake one, as described in the README under Adding a film stock.
+* Portra 400 or CineStill 800T look flat and plain: the debug log has a line about the film LUT that says why. `bash tools/bake_film_luts.sh` makes the bundled ones again.
+* The log says a RAW path "doesn't work here" when it used to: turn **Settings > Experimental: 50 MP RAW for tight lenses** off and on, which makes CorkCam try them all again.
+
+## When you change something
+
+1. If you changed a film in `tools/make_film_styles.py`, run `python3 tools/make_film_styles.py`. If you changed a spec in `tools/film_luts`, run `bash tools/bake_film_luts.sh`.
+2. Open a pull request. The checks should pass.
+3. Add an entry to `CHANGELOG.md`. For a release, follow "Making a release" in the README. Releases bump the minor version (1.5.0 to 1.6.0), and after x.9.0 comes the next major.

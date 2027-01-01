@@ -40,6 +40,5 @@ val Lut3dV3 = StructLayout(
         i32("nb_keypoints", 0),
         chars("c_clut", 2048 * 2 * 3),
         chars("lutname", 128),
-        i32("gmic_version", 0),
     )
 )

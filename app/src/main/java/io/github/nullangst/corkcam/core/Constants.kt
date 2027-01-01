@@ -14,7 +14,10 @@ object Constants {
 
     // Bundled assets.
     const val ASSET_STYLES_DIR = "styles"
+    /** Type for creating .dtstyle files. With an XML type, Android adds .xml to the name. */
+    const val STYLE_FILE_TYPE = "application/octet-stream"
     const val ASSET_PROFILES_DIR = "profiles"
+    const val ASSET_FILM_LUTS_DIR = "luts"
     const val BUNDLED_BODY_ID = "canon-ae1"
     const val BUNDLED_LENS_ID = "canon-fd-50-1.8-sc"
     const val DEFAULT_FILM_STYLE = "film|Kodak Gold 200"
@@ -30,9 +33,16 @@ object Constants {
     const val OIS_HANDHELD_STOPS = 2.0
     /** Slowest shutter Auto uses with stabilization, for subject movement OIS can't fix. */
     const val OIS_SLOWEST_SECONDS = 1.0 / 15.0
-    /** ISO push above box speed, in stops, at which Auto starts stacking frames. */
+    /** Stops above [AUTO_STACK_BASE_ISO] at which Auto starts stacking frames. */
     const val AUTO_STACK_PUSH_EV = 1.5
+    /** Stacking is about the phone's own noise, so it starts at the same phone ISO with every film. */
+    const val AUTO_STACK_BASE_ISO = 200
+    /** How far past the lens's range, in stops, an exposure has to be before OVER or UNDER shows. */
+    const val EXPOSURE_WARNING_STOPS = 0.15
+    /** Narrowest f-stop the film exposure uses when no lens is emulated. */
+    const val NARROWEST_F_STOP = 22.0
     const val GRAIN_BLEND_RANGE_EV = 1.0
+    /** Film speed for a stock that has no film profile and no ISO in its name. */
     const val DEFAULT_BOX_ISO = 200
     const val EQUIVALENT_DIAGONAL_MM = 43.27
 
@@ -54,6 +64,8 @@ object Constants {
     const val NEUTRAL_SIGMOID_BLACK_PCT = 0.0152f
     const val FILM_HALATION_STRENGTH = 0.12f
     const val FILM_HALATION_RADIUS = 0.6f
+    /** White that a film simulation's paper white is lifted to, as a scanner's white point does. */
+    const val FILM_LUT_WHITE = 0.95f
 
     // Processing.
     const val PREVIEW_LONG_EDGE = 2048
@@ -61,6 +73,8 @@ object Constants {
     const val FLOAT32_MAX_PIXELS = 16_000_000L
     const val JPG_DEFAULT_QUALITY = 95
     const val HIGHLIGHT_CLIP = 0.99f
+    /** Grid of the color table the viewfinder's film look uses. */
+    const val VIEWFINDER_LUT_SIZE = 33
 
     // Debug log sampling of preview frames.
     const val DEBUG_PREVIEW_SAMPLE_MS = 1000L

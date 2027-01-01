@@ -14,16 +14,21 @@ data class LensProfile(
     val vignetting: List<ApertureValue>,
     /** Corner blur, 0..1, per f-stop. */
     val softness: List<ApertureValue>,
-    /** Radial scale of the red and blue channels relative to green, e.g. 1.0004. */
+    /** Radial size of the red and blue images relative to green, e.g. 1.0004. */
     val lateralColorRed: Double,
     val lateralColorBlue: Double,
-    /** Radial distortion coefficient, negative for barrel. */
+    /** Distortion at the corner of the lens's frame, negative for barrel: -0.01 is 1% barrel. */
     val distortion: Double,
     /** Veiling glare strength, 0..1. */
     val flare: Double,
+    /** Soft glow around bright areas per f-stop, 0..1, from a fast lens's spherical aberration. */
+    val glow: List<ApertureValue> = emptyList(),
+    /** Color the glass and coatings add: red, green and blue transmission, 1 is none lost. */
+    val tint: List<Double> = listOf(1.0, 1.0, 1.0),
 ) {
     fun vignettingAt(f: Double) = interpolate(vignetting, f)
     fun softnessAt(f: Double) = interpolate(softness, f)
+    fun glowAt(f: Double) = interpolate(glow, f)
 
     fun clampAperture(f: Double) = f.coerceIn(apertureMax, apertureMin)
 

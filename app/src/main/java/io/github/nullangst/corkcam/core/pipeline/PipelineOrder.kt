@@ -3,11 +3,13 @@ package io.github.nullangst.corkcam.core.pipeline
 import io.github.nullangst.corkcam.core.Constants
 import io.github.nullangst.corkcam.core.emulation.BodyProfile
 import io.github.nullangst.corkcam.core.emulation.LensProfile
+import io.github.nullangst.corkcam.core.luts.FilmLutStore
 import io.github.nullangst.corkcam.core.luts.Lut3d
 import io.github.nullangst.corkcam.core.pipeline.steps.CameraToWorking
 import io.github.nullangst.corkcam.core.pipeline.steps.Demosaic
 import io.github.nullangst.corkcam.core.pipeline.steps.Exposure
 import io.github.nullangst.corkcam.core.pipeline.steps.FilmColor
+import io.github.nullangst.corkcam.core.pipeline.steps.FilmSimulationStep
 import io.github.nullangst.corkcam.core.pipeline.steps.GeometryWarp
 import io.github.nullangst.corkcam.core.pipeline.steps.Grain
 import io.github.nullangst.corkcam.core.pipeline.steps.Halation
@@ -26,6 +28,7 @@ import io.github.nullangst.corkcam.core.storage.WbPreset
 import io.github.nullangst.corkcam.core.styles.EffectiveLook
 import io.github.nullangst.corkcam.core.styles.decoders.LutColorSpace
 import io.github.nullangst.corkcam.core.styles.decoders.LutInterpolation
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /** What to develop. [dngKey] identifies the DNG for caching (its uri). */
@@ -38,6 +41,8 @@ class DevelopInputs(
     val lens: LensProfile?,
     val lut: Lut3d?,
     val lutKey: String = "",
+    /** The stock's film simulation, when it has one and its file loaded. */
+    val filmLut: FilmLutStore.Entry? = null,
 )
 
 /**
@@ -65,6 +70,8 @@ object PipelineOrder {
     private var baseWindow: RawWindow? = null
     private var lutKey: String? = null
     private var lutTex: GlTexture3d? = null
+    private var filmLutKey: String? = null
+    private var filmLutTex: GlTexture3d? = null
 
     fun develop(inp: DevelopInputs, opt: DevelopOptions): Developed {
         GlContext.ensure()
@@ -131,6 +138,7 @@ object PipelineOrder {
             val clip = FloatArray(3) { color.wb[it] * Constants.HIGHLIGHT_CLIP }
             t = swap(t, HighlightReconstruction.run(t, clip, r.highlightRecovery))
             t = swap(t, CameraToWorking.run(t, color.cameraToRec2020))
+            t.generateMipmaps()
             base = t
             baseColor = color
             baseWindow = window
@@ -140,32 +148,33 @@ object PipelineOrder {
         val look = inp.look
         val lens = if (mode.lens) inp.lens else null
         val f = r.simulatedAperture.toDouble()
+        val rotation = Math.toRadians(r.rotationDeg.toDouble()).toFloat()
+        val sideways = dng.orientation == 6 || dng.orientation == 8
+        val map = NegativeMap(
+            crop, rotation, if (sideways) dng.height else dng.width, if (sideways) dng.width else dng.height, lensFrame, outW,
+        )
         var t = GeometryWarp.run(
             base!!,
             GeometryWarp.Params(
                 crop = crop,
                 orientation = dng.orientation,
-                rotationRad = Math.toRadians(r.rotationDeg.toDouble()).toFloat(),
+                rotationRad = rotation,
                 warp = if (r.lensCorrection) dng.warp else null,
                 lensDistortion = lens?.distortion?.toFloat() ?: 0f,
+                lensCorner = map.cornerShare,
                 lateralRed = lens?.lateralColorRed?.toFloat() ?: 1f,
                 lateralBlue = lens?.lateralColorBlue?.toFloat() ?: 1f,
                 window = baseWindow,
             ),
             outW, outH,
         )
-        t = swap(t, Exposure.run(t, look.exposureEv, look.exposureBlack))
+        // Auto underexposes a little to protect highlights; that is the phone's business, so it is lifted back first.
+        val ev = look.exposureEv - r.capture.exposureBiasEv
+        t = swap(t, Exposure.run(t, ev, look.exposureBlack))
         if (r.noiseLuma > 0f || r.noiseChroma > 0f) t = swap(t, NoiseReduction.run(t, r.noiseLuma, r.noiseChroma))
-        if (lens != null) {
-            val p = LensEmulation.Params(lens.vignettingAt(f).toFloat(), lens.softnessAt(f).toFloat(), lens.flare.toFloat())
-            t = swap(t, LensEmulation.run(t, p, frameArr, frame.fullWidth, frame.fullHeight))
-        }
-        for (m in look.colorModules) t = swap(t, FilmColor.run(t, m))
-        if (!RgbLevelsStep.isIdentity(look.levels)) t = swap(t, RgbLevelsStep.run(t, look.levels))
-        if (look.halationStrength > 0f) {
-            t = swap(t, Halation.run(t, look.halationStrength, look.halationRadius, minOf(frame.fullWidth, frame.fullHeight)))
-        }
-        t = swap(t, Sigmoid.run(t, look.sigmoid))
+        if (lens != null) t = swap(t, LensEmulation.run(t, LensEmulation.Params.of(lens, f), map, base!!, 2f.pow(ev)))
+        if (look.halationStrength > 0f) t = swap(t, Halation.run(t, look.halationStrength, look.halationRadius, map))
+        t = filmColor(t, look, inp.filmLut)
         val lut = inp.lut
         val choice = look.lut
         if (lut != null && choice != null) {
@@ -179,9 +188,27 @@ object PipelineOrder {
         look.vignette?.let { v -> t = swap(t, VignetteStep.run(t, v.params, v.opacity, frameArr, frame.fullWidth, frame.fullHeight)) }
         look.grain?.let { g ->
             val seed = ((r.capture.timestamp % 997L) + 1L).toFloat()
-            t = swap(t, Grain.run(t, g, frameArr, frame.fullWidth, frame.fullHeight, seed))
+            t = swap(t, Grain.run(t, g, frameArr, frame.fullWidth, frame.fullHeight, map, seed))
         }
         return Developed(t, frame, baseColor!!)
+    }
+
+    /**
+     * The film's color and tone: the style's modules, levels, then the stock's
+     * film simulation or the sigmoid tone mapper. Every step here works on
+     * single pixels, so the viewfinder's color table runs through it too.
+     */
+    internal fun filmColor(input: GlTexture, look: EffectiveLook, film: FilmLutStore.Entry?): GlTexture {
+        var t = input
+        for (m in look.colorModules) t = swap(t, FilmColor.run(t, m))
+        if (!RgbLevelsStep.isIdentity(look.levels)) t = swap(t, RgbLevelsStep.run(t, look.levels))
+        if (film == null) return swap(t, Sigmoid.run(t, look.sigmoid))
+        if (filmLutKey != film.key || filmLutTex == null) {
+            filmLutTex?.release()
+            filmLutTex = GlTexture3d.fromLut(film.lut.lut)
+            filmLutKey = film.key
+        }
+        return swap(t, FilmSimulationStep.run(t, film.lut, filmLutTex!!))
     }
 
     /** Drops the cached base, e.g. when leaving edit mode, to free GPU memory. */
@@ -192,6 +219,9 @@ object PipelineOrder {
         lutTex?.release()
         lutTex = null
         lutKey = null
+        filmLutTex?.release()
+        filmLutTex = null
+        filmLutKey = null
     }
 
     private fun swap(old: GlTexture, new: GlTexture): GlTexture {

@@ -62,12 +62,12 @@ fun LookSheet(
             if (choice.mode.filmColor) {
                 Section("Film stock")
                 styles.filmStyles.forEach { s ->
-                    StyleRow(s, s.style.fullName == choice.filmStyle) { onChange(choice.copyWith(filmStyle = s.style.fullName)) }
+                    StyleRow(s, styles.filmFor(s.style.fullName).iso, s.style.fullName == choice.filmStyle) { onChange(choice.copyWith(filmStyle = s.style.fullName)) }
                 }
             } else {
                 Section("35mm grain")
                 styles.grainStyles.forEach { s ->
-                    StyleRow(s, s.style.fullName == choice.grainStyle) { onChange(choice.copyWith(grainStyle = s.style.fullName)) }
+                    StyleRow(s, styles.filmFor(s.style.fullName).iso, s.style.fullName == choice.grainStyle) { onChange(choice.copyWith(grainStyle = s.style.fullName)) }
                 }
             }
             if (choice.mode.body && profiles != null) {
@@ -112,13 +112,13 @@ private fun Section(title: String) {
 }
 
 @Composable
-private fun StyleRow(s: DecodedStyle, selected: Boolean, onClick: () -> Unit) {
+private fun StyleRow(s: DecodedStyle, iso: Int, selected: Boolean, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         RadioButton(selected = selected, onClick = onClick)
         Column(Modifier.weight(1f)) {
             Text(s.style.displayName)
-            val sub = listOfNotNull(s.style.group, s.style.description.takeIf { it.isNotBlank() }).joinToString(" · ")
-            if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, maxLines = 2, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+            val sub = listOfNotNull("ISO $iso", s.style.description.takeIf { it.isNotBlank() }).joinToString(" · ")
+            Text(sub, style = MaterialTheme.typography.bodySmall, maxLines = 2, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
         }
         if (s.report.hasWarnings) Icon(Icons.Filled.Warning, contentDescription = "Some modules were skipped", tint = MaterialTheme.colorScheme.primary)
     }
