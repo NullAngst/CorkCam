@@ -21,19 +21,22 @@ import kotlin.coroutines.resume
 /**
  * The film list's pictures: one still of the viewfinder through every film's
  * color table. Working out a table takes a moment and a still doesn't, so the
- * tables are kept for as long as this is.
+ * tables are kept, and worked out one per [take] so the first films show up
+ * without waiting for the last.
  */
 class FilmPreviews(private val renderer: PreviewRenderer, private val app: CorkCamApp = CorkCamApp.instance) {
 
-    private val tables = HashMap<String, ViewfinderLut>()
+    /** Null for a film that can't be worked out, so it isn't tried over and over. */
+    private val tables = HashMap<String, ViewfinderLut?>()
 
-    /** Null when the camera isn't delivering pictures right now. */
+    fun isReady(styles: List<String>) = tables.keys.containsAll(styles)
+
+    /** What's ready so far. Null when the camera isn't delivering pictures right now. */
     suspend fun take(styles: List<String>, screenRotation: Int): Map<String, ImageBitmap>? {
-        for (style in styles) {
-            if (style in tables) continue
-            runCatching { DevelopRunner.viewfinderLut(Recipe(mode = EmulationMode.FILM_ONLY, filmStyle = style), app) }
-                .onSuccess { if (it != null) tables[style] = it }
+        styles.firstOrNull { it !in tables }?.let { style ->
+            tables[style] = runCatching { DevelopRunner.viewfinderLut(Recipe(mode = EmulationMode.FILM_ONLY, filmStyle = style), app) }
                 .onFailure { if (it is CancellationException) throw it else DebugLog.error("viewfinder", "no preview for $style", it) }
+                .getOrNull()
         }
         val still = still(renderer) ?: return null
         return withContext(Dispatchers.Default) {

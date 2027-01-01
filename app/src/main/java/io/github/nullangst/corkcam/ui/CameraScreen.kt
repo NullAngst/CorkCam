@@ -178,9 +178,11 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
     val filmPreviews = remember(styles) { FilmPreviews(renderer) }
     LaunchedEffect(tray, mode, filmPreviews, screenRotation) {
         previews = emptyMap()
+        val names = styles.filmStyles.map { it.style.fullName }
         while (tray == Tray.FILM && mode.filmColor) {
-            filmPreviews.take(styles.filmStyles.map { it.style.fullName }, screenRotation)?.let { previews = it }
-            delay(Constants.FILM_PREVIEW_MS)
+            val taken = filmPreviews.take(names, screenRotation)
+            if (taken != null) previews = taken
+            if (taken == null || filmPreviews.isReady(names)) delay(Constants.FILM_PREVIEW_MS)
         }
     }
     LaunchedEffect(settings.showZebras, settings.focusPeaking, settings.showHistogram, manualFocus) {
@@ -271,6 +273,8 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
         }
     }
     fun onManual() {
+        // ISO and EV each belong to one side of this switch, and the speed to both.
+        wheelKind = WheelKind.SPEED
         if (exposureMode == ExposureMode.MANUAL) return setMode(ExposureMode.AUTO)
         // Starts from what the camera had picked, so the picture doesn't jump.
         solved?.let { e ->

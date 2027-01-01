@@ -9,8 +9,8 @@ class PreviewPicture(val width: Int, val height: Int, val argb: IntArray) {
         val out = IntArray(argb.size)
         for (y in 0 until height) for (x in 0 until width) {
             // See FinderLayout.onPhone for where a point of the turned layout lands on the phone.
-            val (ux, uy) = if (screenRotation == 90) y to width - 1 - x else height - 1 - y to x
-            out[uy * height + ux] = argb[y * width + x]
+            val at = if (screenRotation == 90) (width - 1 - x) * height + y else x * height + height - 1 - y
+            out[at] = argb[y * width + x]
         }
         return PreviewPicture(height, width, out)
     }
