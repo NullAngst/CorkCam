@@ -94,7 +94,7 @@ class FinderLayout private constructor(
             val middle = (top + bottom) / 2
 
             val rail = 76f
-            val button = 102f
+            val button = 108f
             val film = Area(left, top, rail, button)
             val gap = ((inner - 2 * button - GALLERY_HEIGHT) / 2).coerceIn(0f, 16f)
             val lens = Area(left, film.bottom + gap, rail, button)
@@ -105,7 +105,7 @@ class FinderLayout private constructor(
             val wheel = Area(shutter.left - 8f - 72f, middle - wheelHeight / 2, 72f, wheelHeight)
             val scale = Area(wheel.left - 8f - 56f, top, 56f, inner)
 
-            val tray = Area(film.right + 10f, top, 134f, inner)
+            val tray = Area(film.right + 10f, top, 138f, inner)
             val frameRight = scale.left - 10f
             val frameLeft = if (trayOpen) tray.right + 10f else film.right + 10f
             val frameWidth = minOf(frameRight - frameLeft, inner * aspect).coerceAtLeast(MIN_FRAME)

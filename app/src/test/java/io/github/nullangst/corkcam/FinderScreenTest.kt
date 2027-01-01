@@ -64,6 +64,7 @@ import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -232,6 +233,20 @@ class FinderScreenTest {
     @Test fun looksRightUpright() = looksRight(0, "upright")
     @Test fun looksRightWithTheTopToTheLeft() = looksRight(90, "sideways-90")
     @Test fun looksRightWithTheTopToTheRight() = looksRight(270, "sideways-270")
+
+    /** The app caps the text's size on this screen, and everything has to fit at the cap. */
+    private fun bigTextFits() {
+        RuntimeEnvironment.setFontScale(1.5f)
+        show(state())
+        for (rotation in listOf(0, 90)) for (tray in listOf(null, Tray.FILM, Tray.LENS)) for (look in listOf("All on", "Grain only")) {
+            shown = state(rotation, tray).copy(lookName = look)
+            compose.waitForIdle()
+            textFits()
+        }
+    }
+
+    @Test fun biggerTextFits() = bigTextFits()
+    @Test @Config(qualifiers = "w360dp-h780dp-xhdpi") fun biggerTextFitsOnASmallPhone() = bigTextFits()
 
     private fun trays(rotation: Int) {
         show(state(rotation))

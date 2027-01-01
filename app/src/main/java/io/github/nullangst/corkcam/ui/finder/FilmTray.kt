@@ -28,13 +28,13 @@ fun FilmTray(state: FinderState, vertical: Boolean, onFilm: (String) -> Unit, on
         val detail = film.label.box + if (film.hasWarnings) " !" else ""
         val description = "${film.label.name} ${film.label.box}" + if (film.hasWarnings) ", some of its style was skipped" else ""
         if (vertical) {
-            TrayRow(description, selected, { onFilm(film.id) }, Modifier.size(134.dp, 64.dp)) {
+            TrayRow(description, selected, { onFilm(film.id) }, Modifier.size(138.dp, 64.dp)) {
                 Preview(state.previews[film.id], film, selected, Modifier.size(60.dp, 40.dp))
                 TwoLines(film.label.name, detail, color)
             }
         } else {
-            TrayColumn(description, selected, { onFilm(film.id) }, Modifier.size(66.dp, 100.dp), Alignment.Start) {
-                Preview(state.previews[film.id], film, selected, Modifier.size(66.dp, 56.dp))
+            TrayColumn(description, selected, { onFilm(film.id) }, Modifier.size(70.dp, 100.dp), Alignment.Start) {
+                Preview(state.previews[film.id], film, selected, Modifier.size(70.dp, 48.dp))
                 TwoLines(film.label.name, detail, color)
             }
         }

@@ -54,7 +54,7 @@ fun LensButton(lens: LensChoice?, open: Boolean, stacked: Boolean, onClick: () -
     val color = if (open) FinderColors.Glow else FinderColors.Cream
     val m = modifier.button("Lens: ${lens?.title ?: "none"} ${lens?.detail ?: ""}".trim(), open, onClick)
     if (stacked) {
-        Column(m, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(m, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             LensGlass(lens?.glass ?: 0.5f)
             TwoLines(lens?.title ?: "", lens?.detail ?: "", color, Alignment.CenterHorizontally)
         }
@@ -104,7 +104,8 @@ fun SettingsButton(onClick: () -> Unit) = IconButton(R.drawable.ic_finder_settin
 @Composable
 private fun IconButton(@DrawableRes icon: Int, description: String, onClick: () -> Unit, badge: String? = null) {
     Box(
-        Modifier.size(48.dp).clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = description },
+        // Narrower than tall, so the whole row fits on a small phone with bigger text.
+        Modifier.size(44.dp, 48.dp).clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
         Image(painterResource(icon), contentDescription = null, modifier = Modifier.size(24.dp))

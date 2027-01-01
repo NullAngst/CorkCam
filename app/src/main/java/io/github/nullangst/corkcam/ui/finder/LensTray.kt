@@ -16,13 +16,13 @@ fun LensTray(state: FinderState, vertical: Boolean, onLens: (String) -> Unit, on
         val color = if (selected) FinderColors.Glow else FinderColors.Cream
         val description = "${lens.title} ${lens.detail}"
         if (vertical) {
-            TrayRow(description, selected, { onLens(lens.id) }, Modifier.size(134.dp, 70.dp)) {
+            TrayRow(description, selected, { onLens(lens.id) }, Modifier.size(138.dp, 70.dp)) {
                 LensGlass(lens.glass, selected)
                 TwoLines(lens.title, lens.detail, color)
             }
         } else {
             TrayColumn(description, selected, { onLens(lens.id) }, Modifier.size(72.dp, 100.dp), Alignment.CenterHorizontally) {
-                LensGlass(lens.glass, selected)
+                LensGlass(lens.glass, selected, Modifier.size(48.dp))
                 TwoLines(lens.title, lens.detail, color, Alignment.CenterHorizontally)
             }
         }

@@ -44,8 +44,8 @@ fun TrayList(
         LazyColumn(modifier, state, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(count) { tile(it) }
             item {
-                TrayRow(description, false, onLook, Modifier.size(134.dp, 56.dp)) {
-                    LookIcon(Modifier.size(52.dp, 28.dp))
+                TrayRow(description, false, onLook, Modifier.size(138.dp, 56.dp)) {
+                    LookIcon(Modifier.size(50.dp, 28.dp))
                     TwoLines("Mode", lookName, FinderColors.Cream)
                 }
             }
@@ -54,8 +54,8 @@ fun TrayList(
         LazyRow(modifier, state, contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             items(count) { tile(it) }
             item {
-                TrayColumn(description, false, onLook, Modifier.size(72.dp, 100.dp), Alignment.Start) {
-                    LookIcon(Modifier.size(56.dp))
+                TrayColumn(description, false, onLook, Modifier.size(80.dp, 100.dp), Alignment.Start) {
+                    LookIcon(Modifier.size(48.dp))
                     TwoLines("Mode", lookName, FinderColors.Cream)
                 }
             }
@@ -73,7 +73,7 @@ fun TrayRow(description: String, selected: Boolean, onClick: () -> Unit, modifie
     Row(
         modifier.pickable(description, selected, onClick),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         content = content,
     )
 }
