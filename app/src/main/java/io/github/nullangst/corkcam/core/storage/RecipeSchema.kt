@@ -1,15 +1,23 @@
 package io.github.nullangst.corkcam.core.storage
 
 import io.github.nullangst.corkcam.core.emulation.EmulationMode
+import io.github.nullangst.corkcam.core.emulation.ExposureSolver
 import io.github.nullangst.corkcam.core.emulation.GrainPin
 import org.json.JSONObject
+import kotlin.math.abs
 
 /**
  * Recipe JSON. Every file carries its schema version so later versions of the
  * app upgrade old recipes instead of breaking them.
  */
 object RecipeSchema {
-    const val CURRENT = 1
+    const val CURRENT = 2
+
+    /** What every schema 1 recipe had written out as its halation, when nobody had changed it. */
+    private const val V1_HALATION_STRENGTH = 0.12
+    private const val V1_HALATION_RADIUS = 0.6
+    /** Every film was metered at ISO 200 up to v0.7.0. */
+    private const val V1_BOX_ISO = 200
 
     fun toJson(r: Recipe): String {
         val o = JSONObject()
@@ -47,9 +55,10 @@ object RecipeSchema {
             put("rotation_deg", r.rotationDeg.toDouble())
             put("locked", r.cropLocked)
         })
+        // Left out when the frame uses the stock's own halation.
         o.put("halation", JSONObject().apply {
-            put("strength", r.halationStrength.toDouble())
-            put("radius", r.halationRadius.toDouble())
+            r.halationStrength?.let { put("strength", it.toDouble()) }
+            r.halationRadius?.let { put("radius", it.toDouble()) }
         })
         o.put("highlight_recovery", r.highlightRecovery.toDouble())
         o.put("noise", JSONObject().apply {
@@ -69,6 +78,10 @@ object RecipeSchema {
             put("ev100", c.ev100)
             put("timestamp", c.timestamp)
             put("stack_frames", c.stackFrames)
+            put("box_iso", c.boxIso)
+            put("film_margin_ev", c.filmMarginEv.toDouble())
+            put("film_meter_offset_ev", c.filmMeterOffsetEv.toDouble())
+            put("exposure_bias_ev", c.exposureBiasEv.toDouble())
         })
         return o.toString(2)
     }
@@ -111,8 +124,8 @@ object RecipeSchema {
             crop = CropRect(crop.f("left", 0f), crop.f("top", 0f), crop.f("right", 1f), crop.f("bottom", 1f)),
             rotationDeg = crop.f("rotation_deg", 0f),
             cropLocked = crop?.optBoolean("locked", true) ?: true,
-            halationStrength = hal.f("strength", d.halationStrength),
-            halationRadius = hal.f("radius", d.halationRadius),
+            halationStrength = hal.optionalF("strength"),
+            halationRadius = hal.optionalF("radius"),
             highlightRecovery = o.f("highlight_recovery", d.highlightRecovery),
             noiseLuma = noise.f("luma", 0f),
             noiseChroma = noise.f("chroma", 0f),
@@ -128,16 +141,45 @@ object RecipeSchema {
                 ev100 = cap?.optDouble("ev100", 0.0) ?: 0.0,
                 timestamp = cap?.optLong("timestamp", 0L) ?: 0L,
                 stackFrames = cap?.optInt("stack_frames", 1) ?: 1,
+                boxIso = cap?.optInt("box_iso", 0) ?: 0,
+                filmMarginEv = cap.f("film_margin_ev", 0f),
+                filmMeterOffsetEv = cap.f("film_meter_offset_ev", 0f),
+                exposureBiasEv = cap.f("exposure_bias_ev", 0f),
             ),
         )
     }
 
-    /** Upgrades older recipe JSON in place. Schema 1 is the first, so nothing to do yet. */
+    /** Upgrades older recipe JSON in place, one schema at a time. */
     private fun upgrade(o: JSONObject): JSONObject {
         val v = o.optInt("schema", 1)
         require(v <= CURRENT) { "recipe schema $v is newer than this app understands ($CURRENT)" }
+        if (v < 2) upgradeTo2(o)
         return o
     }
+
+    /**
+     * Schema 2 leaves halation out when it is the stock's own, and keeps what
+     * the light was at capture so the grain can follow a change of film.
+     * Schema 1 pushed by the phone's ISO over a fixed ISO 200, so both can be
+     * worked back from the grain offset and the ISO.
+     */
+    private fun upgradeTo2(o: JSONObject) {
+        o.optJSONObject("halation")?.let { h ->
+            if (abs(h.optDouble("strength", 0.0) - V1_HALATION_STRENGTH) < 1e-4) h.remove("strength")
+            if (abs(h.optDouble("radius", 0.0) - V1_HALATION_RADIUS) < 1e-4) h.remove("radius")
+        }
+        val cap = o.optJSONObject("capture") ?: return
+        val iso = cap.optInt("iso", 0)
+        // Imports have an ISO too, but no reading of the scene.
+        if (iso <= 0 || cap.optDouble("ev100", 0.0) == 0.0) return
+        val margin = ExposureSolver.log2(V1_BOX_ISO.toDouble() / iso)
+        cap.put("box_iso", V1_BOX_ISO)
+        cap.put("film_margin_ev", margin)
+        cap.put("film_meter_offset_ev", o.optDouble("grain_offset_ev", 0.0) + maxOf(0.0, -margin))
+    }
+
+    private fun JSONObject?.optionalF(key: String): Float? =
+        if (this == null || !has(key)) null else optDouble(key).toFloat()
 
     private fun JSONObject?.f(key: String, default: Float): Float =
         if (this == null || !has(key)) default else optDouble(key, default.toDouble()).toFloat()

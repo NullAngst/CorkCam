@@ -106,7 +106,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 OutlinedButton(onClick = {
                     scope.launch {
                         val n = withContext(Dispatchers.IO) { runCatching { Libraries.copyBundledStyles(app, s.profileUri) }.getOrDefault(0) }
-                        note = "Copied $n bundled styles into the profile folder"
+                        note = "Copied $n bundled files into the profile folder"
                         FolderScanJob.run()
                     }
                 }) { Text("Copy bundled styles to profile folder") }
@@ -190,6 +190,16 @@ fun SettingsScreen(onBack: () -> Unit) {
             PanelTitle("About")
             Text("CorkCam ${BuildConfig.VERSION_NAME}. GPL-3.0. No network access, no accounts, no analytics.", style = MaterialTheme.typography.bodySmall)
             Text("Source: https://github.com/NullAngst/CorkCam", style = MaterialTheme.typography.bodySmall)
+            // Both licenses ask for these credits wherever their data ships.
+            Text(
+                "Portra 400 and CineStill 800T use film LUTs by Andrea Volpato, baked with spektrafilm " +
+                    "(https://github.com/andreavolpato/spektrafilm), CC BY-SA 4.0.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text(
+                "Lens falloff, distortion and fringing are worked out from the Lensfun database (https://lensfun.github.io), CC BY-SA 3.0.",
+                style = MaterialTheme.typography.bodySmall,
+            )
             HorizontalDivider(Modifier.padding(vertical = 24.dp))
         }
     }

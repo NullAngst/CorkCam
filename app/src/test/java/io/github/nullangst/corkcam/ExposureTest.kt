@@ -24,12 +24,57 @@ class ExposureTest {
     }
 
     @Test
-    fun autoKeepsBoxSpeedInDaylight() {
+    fun autoShootsCleanInDaylight() {
         val e = AutoExposure.solve(12.0, n, 200, 50.0, limits, body, lens)
-        assertEquals(200, e.iso)
+        assertEquals(limits.isoMin, e.iso)
         assertTrue(e.seconds < 1.0 / 100)
-        assertEquals(0.0, e.grainOffsetEv, 1e-3)
+        assertEquals(0.0, e.grainOffsetEv, 1e-2)
         assertEquals(-0.3, e.meterOffsetEv, 1e-2)
+        assertEquals(-0.3, e.biasEv, 1e-9)
+    }
+
+    @Test
+    fun filmCameraExposesTheFilmProperly() {
+        for (box in listOf(200, 400, 800, 3200)) for (ev in 4..14) {
+            val e = AutoExposure.solve(ev.toDouble(), n, box, 50.0, limits, body, lens, stabilized = true)
+            if (e.warning != null) continue
+            val given = ExposureSolver.ev100(e.simulatedAperture, e.filmSeconds, box.toDouble())
+            assertEquals("ISO $box at EV $ev", ev.toDouble(), given, 0.16)
+        }
+    }
+
+    @Test
+    fun noUnderWarningWhenTheLensCanOpenUp() {
+        // The AE-1 takes this at about 1/600 and f/1.8, or closed down with a slower shutter.
+        val e = AutoExposure.solve(10.0, n, 200, 50.0, limits, body, lens, stabilized = true)
+        assertEquals(null, e.warning)
+        assertTrue(e.simulatedAperture > 2.5)
+        // A slower lens in the same light is fine too.
+        val slow = lens.copy(apertureMax = 2.8)
+        assertEquals(null, AutoExposure.solve(8.0, n, 200, 50.0, limits, body, slow, stabilized = true).warning)
+        assertEquals("under", AutoExposure.solve(3.0, n, 200, 50.0, limits, body, slow, stabilized = true).warning)
+    }
+
+    @Test
+    fun fastFilmDoesNotRaiseThePhonesIso() {
+        val e = AutoExposure.solve(10.0, n, 3200, 50.0, limits, body, lens, stabilized = true, autoStack = true)
+        assertTrue("phone ISO ${e.iso}", e.iso < 400)
+        assertEquals(1, e.stackFrames)
+        // In the dark it stacks like any other film, by the phone's own noise.
+        val dark = AutoExposure.solve(1.0, n, 3200, 50.0, limits, body, lens, stabilized = true, autoStack = true)
+        assertTrue(dark.stackFrames >= 2)
+    }
+
+    @Test
+    fun brightSunWithFastFilmIsOverexposed() {
+        assertEquals("over", AutoExposure.solve(15.0, n, 3200, 50.0, limits, body, lens).warning)
+        assertEquals(null, AutoExposure.solve(15.0, n, 400, 50.0, limits, body, lens).warning)
+    }
+
+    @Test
+    fun compensationReachesTheFilm() {
+        val e = AutoExposure.solve(10.0, n, 200, 50.0, limits, body, lens, compEv = 1.5)
+        assertEquals(1.5, e.grainOffsetEv, 1e-2)
     }
 
     @Test
@@ -52,7 +97,10 @@ class ExposureTest {
         val e = AutoExposure.solve(5.0, n, 200, 50.0, limits, body, lens)
         assertEquals(1.0 / 100, e.seconds, 1e-9)
         assertTrue(e.iso > 200)
-        assertEquals(-ExposureSolver.log2(e.iso / 200.0), e.grainOffsetEv, 1e-3)
+        // Wide open at 1/100, this much of the light is missing on ISO 200 film.
+        val missing = ExposureSolver.log2(1.8 * 1.8 * 100.0 / (Math.pow(2.0, 5.0) * 2.0))
+        assertEquals(-missing, e.grainOffsetEv, 1e-3)
+        assertEquals(-missing, e.filmMarginEv, 1e-3)
     }
 
     @Test

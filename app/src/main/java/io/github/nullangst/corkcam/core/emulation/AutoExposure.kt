@@ -5,18 +5,23 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
- * Auto mode: nothing to set. Keeps ISO at the film's box speed while the light
- * allows, and raises it only once the shutter would drop below a handheld-safe
- * speed, 1 / (2 x equivalent focal length). With optical stabilization that
- * limit is [Constants.OIS_HANDHELD_STOPS] slower, but never slower than
- * [Constants.OIS_SLOWEST_SECONDS], since OIS doesn't stop people moving.
- * Exposes a little under the meter ([Constants.METER_BIAS_EV]) to protect
- * single-frame RAW highlights; that bias does not count toward grain, since
- * the tone mapper lifts it back.
+ * Auto mode: nothing to set. [FilmProgram] picks the shutter speed the film
+ * camera would use on the loaded film, and the phone shoots at that speed with
+ * whatever ISO it needs, as low as it goes. A fast film means a fast shutter,
+ * never a high phone ISO, so the only grain in the picture is the film's.
  *
- * With [autoStack], once the shutter is at that limit and ISO is pushed past
- * [Constants.AUTO_STACK_PUSH_EV] stops above box speed, it asks for a stack of
- * frames, more the darker it gets: averaging N frames cuts noise by sqrt(N).
+ * The shutter is never slower than a handheld-safe speed,
+ * 1 / (2 x equivalent focal length). With optical stabilization that limit is
+ * [Constants.OIS_HANDHELD_STOPS] slower, but never slower than
+ * [Constants.OIS_SLOWEST_SECONDS], since OIS doesn't stop people moving.
+ *
+ * Exposes a little under the meter ([Constants.METER_BIAS_EV]) to protect
+ * single-frame RAW highlights. The bias goes into the frame's recipe, and
+ * developing lifts it back.
+ *
+ * With [autoStack], once the phone's ISO is [Constants.AUTO_STACK_PUSH_EV]
+ * stops past [Constants.AUTO_STACK_BASE_ISO], it asks for a stack of frames,
+ * more the darker it gets: averaging N frames cuts noise by sqrt(N).
  */
 object AutoExposure {
 
@@ -32,33 +37,21 @@ object AutoExposure {
         stabilized: Boolean = false,
         autoStack: Boolean = false,
     ): SolvedExposure {
-        val target = ev100 - Constants.METER_BIAS_EV - compEv
-        val handheld = handheldSeconds(equivalentFocalMm, stabilized)
+        val slowest = handheldSeconds(equivalentFocalMm, stabilized)
+            .coerceIn(limits.secondsMin, minOf(limits.secondsMax, body?.slowest ?: limits.secondsMax))
+        val fastest = maxOf(body?.fastest ?: 0.0, limits.secondsMin).coerceAtMost(slowest)
+        val film = FilmProgram.shutterFor(ev100 - compEv, boxIso, lens, aperture, slowest, fastest)
 
-        // The phone's own limits decide the real exposure. A body's shutter range
-        // would only throw frames away, since the phone can't stop down.
-        var t = ExposureSolver.secondsFor(target, aperture, boxIso.toDouble())
-        var iso = boxIso.toDouble()
-        if (t > handheld) {
-            t = maxOf(handheld, limits.secondsMin)
-            iso = ExposureSolver.isoFor(target, aperture, t)
-            if (iso > limits.isoMax) {
-                iso = limits.isoMax.toDouble()
-                t = ExposureSolver.secondsFor(target, aperture, iso)
-            }
-        } else if (t < limits.secondsMin) {
-            t = limits.secondsMin
-            iso = ExposureSolver.isoFor(target, aperture, t)
+        val target = ev100 - Constants.METER_BIAS_EV - compEv
+        var (t, iso) = ExposureSolver.phoneExposureFor(target, aperture, film, limits)
+        if (iso >= limits.isoMax) {
+            // Too dark even at the highest ISO: a slower shutter than is safe by hand beats a black frame.
+            iso = limits.isoMax
+            t = ExposureSolver.secondsFor(target, aperture, iso.toDouble()).coerceIn(t, limits.secondsMax)
         }
-        val isoInt = iso.coerceIn(limits.isoMin.toDouble(), limits.isoMax.toDouble()).roundToInt()
-        t = t.coerceIn(limits.secondsMin, limits.secondsMax)
-        // The aperture readout shows what the film camera would have used at its nearest shutter speed.
-        val filmShutter = body?.let { t.coerceIn(it.fastest, it.slowest) } ?: t
-        val solved = ExposureSolver.finish(
-            ev100, aperture, t, isoInt, boxIso, lens, Constants.METER_BIAS_EV, simulatedFrom = filmShutter,
-        )
-        if (!autoStack || t < handheld * 0.99) return solved
-        val pushEv = ExposureSolver.log2(isoInt.toDouble() / boxIso)
+        val solved = ExposureSolver.finish(ev100, aperture, t, iso, boxIso, lens, film, compEv, Constants.METER_BIAS_EV)
+        if (!autoStack) return solved
+        val pushEv = ExposureSolver.log2(iso.toDouble() / Constants.AUTO_STACK_BASE_ISO)
         if (pushEv < Constants.AUTO_STACK_PUSH_EV) return solved
         val frames = 2.0.pow(pushEv - 1.0).roundToInt().coerceIn(Constants.STACK_MIN_FRAMES, Constants.STACK_MAX_FRAMES)
         return solved.copy(stackFrames = frames)

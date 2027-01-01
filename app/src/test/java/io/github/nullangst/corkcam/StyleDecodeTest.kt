@@ -4,6 +4,7 @@ import io.github.nullangst.corkcam.core.styles.BlendParams
 import io.github.nullangst.corkcam.core.styles.DtStyle
 import io.github.nullangst.corkcam.core.styles.DtstyleReader
 import io.github.nullangst.corkcam.core.styles.DtstyleWriter
+import io.github.nullangst.corkcam.core.styles.FilmSimulation
 import io.github.nullangst.corkcam.core.styles.ModuleOrder
 import io.github.nullangst.corkcam.core.styles.StyleDecoder
 import io.github.nullangst.corkcam.core.styles.StyleSource
@@ -86,13 +87,12 @@ class StyleDecodeTest {
 
     @Test
     fun everyBundledPluginRoundTripsByteForByte() {
-        val files = listOf(
-            "Kodak_Gold_200.dtstyle", "Kodak_Gold_200_Grain.dtstyle",
-            "Kodak_Gold_200_Grain_Overexposed.dtstyle", "Kodak_Gold_200_Grain_Underexposed.dtstyle",
-        )
-        for (f in files) for (plugin in load(f).plugins) {
-            val params = ModuleOrder.decode(plugin).getOrThrow()
-            assertArrayEquals("$f ${plugin.operation}", plugin.opParams, params.layout.encode(params))
+        for (style in BundledStyles.styles) for (plugin in style.plugins) {
+            // The film simulation is kept as it was read, never decoded.
+            if (plugin.operation != FilmSimulation.OPERATION) {
+                val params = ModuleOrder.decode(plugin).getOrThrow()
+                assertArrayEquals("${style.fileName} ${plugin.operation}", plugin.opParams, params.layout.encode(params))
+            }
             val blend = BlendParams.parse(plugin.blendParams)
             assertEquals(100f, blend.opacity, eps)
             assertTrue(!blend.usesMask)

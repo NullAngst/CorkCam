@@ -3,14 +3,16 @@ package io.github.nullangst.corkcam.core.pipeline.steps
 import io.github.nullangst.corkcam.core.pipeline.GlProgram
 import io.github.nullangst.corkcam.core.pipeline.GlTexture
 import io.github.nullangst.corkcam.core.pipeline.GlslCommon
-import kotlin.math.ln
+import io.github.nullangst.corkcam.core.pipeline.NegativeMap
+import io.github.nullangst.corkcam.core.pipeline.WideBlur
 import kotlin.math.max
 
 /**
- * Step 12: halation, the red-orange glow film gets around bright highlights
- * when light bounces off the base. Runs on linear light before tone mapping,
- * so the glow scales with real highlight brightness. A thresholded copy is
- * blurred through its mip chain and added back, tinted.
+ * Step 10: halation, the red-orange glow film gets around bright highlights
+ * when light bounces off the base. It is light reaching the film a second
+ * time, so it is added to the scene's light before the film's color: a black
+ * and white stock turns it grey like everything else. A thresholded copy is
+ * blurred twice, for the bright rim and its faint tail, and added back tinted.
  */
 object Halation {
 
@@ -32,20 +34,12 @@ void main() {
         GlProgram(
             "halation_composite", GlslCommon.HEADER + GlslCommon.COLOR + """
 uniform sampler2D uIn;
-uniform sampler2D uBright;
-uniform float uLod;
+uniform sampler2D uRim;
+uniform sampler2D uTail;
 uniform float uStrength;
 void main() {
     vec3 c = texture(uIn, vUv).rgb;
-    vec3 g = vec3(0.0);
-    float wSum = 0.0;
-    for (int i = -2; i <= 2; i++) {
-        float lod = max(uLod + float(i), 0.0);
-        float w = exp(-0.5 * float(i * i));
-        g += textureLod(uBright, vUv, lod).rgb * w;
-        wSum += w;
-    }
-    g /= wSum;
+    vec3 g = mix(texture(uRim, vUv).rgb, texture(uTail, vUv).rgb, 0.35);
     vec3 tint = vec3(1.0, 0.32, 0.10);
     fragColor = vec4(c + uStrength * luma(g) * tint, 1.0);
 }
@@ -53,26 +47,27 @@ void main() {
         )
     }
 
-    /**
-     * [radiusPct] is the glow radius as a percent of the frame's short side;
-     * [scaleToFull] is output pixels per full-resolution pixel, so previews match exports.
-     */
-    fun run(input: GlTexture, strength: Float, radiusPct: Float, fullShortSide: Int): GlTexture {
+    /** [radiusPct] is the glow radius as a percent of the negative's short side. */
+    fun run(input: GlTexture, strength: Float, radiusPct: Float, map: NegativeMap): GlTexture {
         val bright = GlTexture.rgba16f(input.width, input.height)
         extract.begin(bright).texture("uIn", input).draw()
         bright.generateMipmaps()
-        val outShort = minOf(input.width, input.height).toFloat()
-        val fullRadiusPx = fullShortSide * radiusPct / 100f
-        val outRadiusPx = max(1f, fullRadiusPx * outShort / fullShortSide)
-        val lod = (ln(outRadiusPx.toDouble()) / ln(2.0)).toFloat()
+        val radius = max(1f, map.shortSideOut * radiusPct / 100f)
+        val rim = WideBlur.run(bright, radius * RIM_SIGMA)
+        val tail = WideBlur.run(bright, radius * TAIL_SIGMA)
+        bright.release()
         val out = GlTexture.rgba16f(input.width, input.height)
         composite.begin(out)
             .texture("uIn", input)
-            .texture("uBright", bright)
-            .set("uLod", lod)
+            .texture("uRim", rim)
+            .texture("uTail", tail)
             .set("uStrength", strength)
             .draw()
-        bright.release()
+        rim.release()
+        tail.release()
         return out
     }
+
+    private const val RIM_SIGMA = 0.4f
+    private const val TAIL_SIGMA = 1.1f
 }

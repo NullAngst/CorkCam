@@ -7,6 +7,7 @@ import io.github.nullangst.corkcam.core.Constants
 import io.github.nullangst.corkcam.core.debug.CrashReport
 import io.github.nullangst.corkcam.core.debug.DebugLog
 import io.github.nullangst.corkcam.core.debug.SensorLogger
+import io.github.nullangst.corkcam.core.luts.FilmLutStore
 import io.github.nullangst.corkcam.core.luts.LutCache
 import io.github.nullangst.corkcam.core.storage.CameraProfiles
 import io.github.nullangst.corkcam.core.storage.FolderFile
@@ -25,6 +26,8 @@ class CorkCamApp : Application() {
         private set
     lateinit var lutCache: LutCache
         private set
+    lateinit var filmLuts: FilmLutStore
+        private set
     lateinit var sensorLogger: SensorLogger
         private set
 
@@ -40,6 +43,7 @@ class CorkCamApp : Application() {
         instance = this
         settings = SettingsStore(this)
         lutCache = LutCache(contentResolver)
+        filmLuts = FilmLutStore(assets, lutCache)
         sensorLogger = SensorLogger(this)
         DebugLog.init(this, settings.current.debug)
         CrashReport.checkExitRecords(this)

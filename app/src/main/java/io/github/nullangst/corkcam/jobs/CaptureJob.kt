@@ -1,5 +1,6 @@
 package io.github.nullangst.corkcam.jobs
 
+import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureResult
 import androidx.exifinterface.media.ExifInterface
 import io.github.nullangst.corkcam.CorkCamApp
@@ -149,6 +150,7 @@ object CaptureJob {
                 grainStyle = s.grainStyle,
                 grainOffsetEv = exposure.grainOffsetEv.toFloat(),
                 simulatedAperture = exposure.simulatedAperture.toFloat(),
+                // With flash the camera picks the exposure itself, so there is no bias of ours to lift.
                 capture = CaptureInfo(
                     cameraId = session.cameras.logicalId,
                     physicalCameraId = raw.unit.id,
@@ -160,13 +162,18 @@ object CaptureJob {
                     ev100 = meter.ev100,
                     timestamp = System.currentTimeMillis(),
                     stackFrames = raw.images.size,
+                    boxIso = s.boxIso,
+                    filmMarginEv = exposure.filmMarginEv.toFloat(),
+                    filmMeterOffsetEv = (exposure.meterOffsetEv - exposure.biasEv).toFloat(),
+                    exposureBiasEv = if (raw.result.get(CaptureResult.CONTROL_AE_MODE) == CameraMetadata.CONTROL_AE_MODE_OFF) exposure.biasEv.toFloat() else 0f,
                 ),
             )
             val recipeUri = withContext(Dispatchers.IO) { folder.writeRecipe(name, recipe) }
             DebugLog.log(
                 "capture",
                 "$name path=${raw.path.label} physical=${raw.unit.id} frames=${raw.images.size} " +
-                    "t=${exposure.seconds}s iso=${exposure.iso} meter=${"%+.2f".format(exposure.meterOffsetEv)}EV " +
+                    "t=${exposure.seconds}s iso=${exposure.iso} film=${s.filmStyle.substringAfterLast('|')} at ${s.boxIso} " +
+                    "film_t=${exposure.filmSeconds}s margin=${"%+.2f".format(exposure.filmMarginEv)}EV meter=${"%+.2f".format(exposure.meterOffsetEv)}EV " +
                     "grain=${"%+.2f".format(exposure.grainOffsetEv)}EV f/${"%.1f".format(exposure.simulatedAperture)} " +
                     "dng_eq=${dngEq}mm " + if (prepared != null) "copy=${System.currentTimeMillis() - start}ms, saving in background" else "write=${System.currentTimeMillis() - start}ms",
             )

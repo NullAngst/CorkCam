@@ -1,0 +1,5 @@
+{
+  "style": "film|Kodak Gold 200",
+  "iso": 200,
+  "halation": { "strength": 0.12, "radius": 0.6 }
+}

@@ -75,12 +75,15 @@ import io.github.nullangst.corkcam.core.camera.ViewfinderOptions
 import io.github.nullangst.corkcam.core.debug.DebugLog
 import io.github.nullangst.corkcam.core.emulation.ExposureMode
 import io.github.nullangst.corkcam.core.emulation.FocusScreen
+import io.github.nullangst.corkcam.core.storage.Recipe
 import io.github.nullangst.corkcam.jobs.CameraController
 import io.github.nullangst.corkcam.jobs.CaptureJob
 import io.github.nullangst.corkcam.jobs.DevelopQueue
+import io.github.nullangst.corkcam.jobs.DevelopRunner
 import io.github.nullangst.corkcam.jobs.LevelSensor
 import io.github.nullangst.corkcam.jobs.ShotSettings
 import io.github.nullangst.corkcam.jobs.ThumbLoader
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -124,7 +127,8 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
     val exposureMode = if (settings.exposureMode in allowedModes) settings.exposureMode else ExposureMode.AUTO
     val compEv = if (body?.backlightEv != null) (if (backlight) body.backlightEv else 0.0) else comp
     val aeStep = controller.cameras?.logicalChars?.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP)?.toDouble() ?: (1.0 / 3)
-    val boxIso = io.github.nullangst.corkcam.core.Constants.DEFAULT_BOX_ISO
+    // The film's own speed, which the meter, the simulated aperture and the grain all follow.
+    val boxIso = styles.filmFor(if (mode.filmColor) settings.filmStyle else settings.grainStyle).iso
 
     val previewSettings = PreviewSettings(
         manualExposureNs = if (exposureMode == ExposureMode.MANUAL) (shutter * 1e9).toLong() else null,
@@ -147,7 +151,7 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
     )
 
     val evKey = (meter.ev100 * 10).roundToInt()
-    val solved = remember(evKey, exposureMode, shutter, iso, fStop, compEv, focal, body, lens, status.ready, settings.autoStack, settings.stackEnabled) {
+    val solved = remember(evKey, exposureMode, shutter, iso, fStop, compEv, focal, body, lens, boxIso, status.ready, settings.autoStack, settings.stackEnabled) {
         controller.currentSession?.let { runCatching { CaptureJob.solve(it, shot()) }.getOrNull() }
     }
 
@@ -161,9 +165,14 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
             requestRender = { glView.value?.requestRender() },
         )
     }
-    LaunchedEffect(settings.livePreviewLook, settings.showZebras, settings.focusPeaking, settings.showHistogram, manualFocus) {
+    // The loaded stock's colors, worked out by the same steps that develop it.
+    LaunchedEffect(settings.livePreviewLook, mode, settings.filmStyle, styles) {
+        renderer.look = if (!settings.livePreviewLook) null else runCatching {
+            DevelopRunner.viewfinderLut(Recipe(mode = mode, filmStyle = settings.filmStyle))
+        }.onFailure { if (it is CancellationException) throw it else DebugLog.error("viewfinder", "could not work out the film look", it) }.getOrNull()
+    }
+    LaunchedEffect(settings.showZebras, settings.focusPeaking, settings.showHistogram, manualFocus) {
         renderer.options = ViewfinderOptions(
-            filmLook = settings.livePreviewLook && mode.filmColor,
             zebras = settings.showZebras,
             peaking = settings.focusPeaking && manualFocus != null,
             histogram = settings.showHistogram,
@@ -276,8 +285,11 @@ fun CameraScreen(onGallery: () -> Unit, onSettings: () -> Unit) {
                 warnings.forEach { Text(it, color = Color(0xFFFFCC80), style = MaterialTheme.typography.bodySmall) }
                 solved?.let { e ->
                     val readout = buildString {
-                        append(shutterLabel(e.seconds)).append("   ISO ").append(e.iso)
-                        if (mode.lens || body != null) append("   f/").append("%.1f".format(e.simulatedAperture))
+                        // With a camera emulated, show what that camera is set to. In Manual you set the phone's ISO.
+                        val filmCamera = mode.lens || body != null
+                        append(shutterLabel(if (filmCamera) body?.snapShutter(e.filmSeconds) ?: e.filmSeconds else e.seconds))
+                        append("   ISO ").append(if (filmCamera && exposureMode != ExposureMode.MANUAL) boxIso else e.iso)
+                        if (filmCamera) append("   f/").append("%.1f".format(e.simulatedAperture))
                         e.warning?.let { append("   ").append(if (it == "over") "OVER" else "UNDER") }
                         // 50 MP never stacks (several frames that size don't fit in memory).
                         if (e.stackFrames > 1 && !settings.stackEnabled && status.path != RawPath.MAX_RES) append("   STACK ").append(e.stackFrames)

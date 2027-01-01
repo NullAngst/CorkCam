@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import io.github.nullangst.corkcam.CorkCamApp
 import io.github.nullangst.corkcam.core.debug.DebugLog
+import io.github.nullangst.corkcam.core.luts.FilmLutStore
 import io.github.nullangst.corkcam.core.luts.Lut3d
 import io.github.nullangst.corkcam.core.pipeline.Developed
 import io.github.nullangst.corkcam.core.pipeline.DevelopInputs
@@ -12,9 +13,12 @@ import io.github.nullangst.corkcam.core.pipeline.DngImage
 import io.github.nullangst.corkcam.core.pipeline.DngReader
 import io.github.nullangst.corkcam.core.pipeline.GlContext
 import io.github.nullangst.corkcam.core.pipeline.PipelineOrder
+import io.github.nullangst.corkcam.core.pipeline.ViewfinderLook
+import io.github.nullangst.corkcam.core.pipeline.ViewfinderLut
 import io.github.nullangst.corkcam.core.pipeline.steps.OutputEncode
 import io.github.nullangst.corkcam.core.pipeline.steps.OutputSpace
 import io.github.nullangst.corkcam.core.storage.Recipe
+import io.github.nullangst.corkcam.core.styles.EffectiveLook
 import io.github.nullangst.corkcam.core.styles.ModuleStack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -68,8 +72,27 @@ object DevelopRunner {
         }
         return DevelopInputs(
             dng, uri.toString(), recipe, look,
-            profiles?.body(recipe.bodyId), profiles?.lens(recipe.lensId), lut, lutKey,
+            profiles?.body(recipe.bodyId), profiles?.lens(recipe.lensId), lut, lutKey, filmLut(look, app),
         )
+    }
+
+    /** The look's film simulation table. Without one that loads, the stock falls back to the plain tone curve. */
+    private suspend fun filmLut(look: EffectiveLook, app: CorkCamApp): FilmLutStore.Entry? {
+        if (look.filmLut.isEmpty()) return null
+        return withContext(Dispatchers.IO) {
+            runCatching { app.filmLuts.load(look.filmLut, app.luts.value) }
+                .onSuccess { if (it == null) DebugLog.log("lut", "film LUT ${look.filmLut} not found; using the plain tone curve") }
+                .onFailure { DebugLog.error("lut", "could not load film LUT ${look.filmLut}", it) }
+                .getOrNull()
+        }
+    }
+
+    /** The color table that shows a stock in the viewfinder; null when the mode has no film color. */
+    suspend fun viewfinderLut(recipe: Recipe, app: CorkCamApp = CorkCamApp.instance): ViewfinderLut? {
+        if (!recipe.mode.filmColor) return null
+        val look = ModuleStack.build(recipe, app.styles.value)
+        val film = filmLut(look, app)
+        return withContext(GlContext.dispatcher) { ViewfinderLook.bake(look, film) }
     }
 
     /** A preview bitmap of the frame at [longEdge], or the 1:1 region view. */

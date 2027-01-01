@@ -1,0 +1,8 @@
+{
+  "style": "film|Kodak Tri-X 400",
+  "iso": 400,
+  "halation": {
+    "strength": 0.03,
+    "radius": 0.5
+  }
+}

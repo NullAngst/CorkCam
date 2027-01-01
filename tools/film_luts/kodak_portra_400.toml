@@ -1,0 +1,13 @@
+# Kodak Portra 400 printed on Kodak Portra Endura paper.
+name = "kodak_portra_400"
+film_profile = "kodak_portra_400"
+print_profiles = ["kodak_portra_endura"]
+input_color_space = "Panasonic V-Log"
+output_color_space = "sRGB"
+topology = "1lut"
+resolution = 33
+
+# The default squeezes highlights from 70% lightness up, to fit HDR sources. A
+# print never gets brighter than its paper, so that would only make whites grey.
+[output_gamut_compress]
+lightness_compression = [0.97, 1.0, 2.2]

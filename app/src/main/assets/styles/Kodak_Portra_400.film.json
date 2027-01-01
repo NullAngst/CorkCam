@@ -1,0 +1,10 @@
+{
+  "style": "film|Kodak Portra 400",
+  "iso": 400,
+  "halation": {
+    "strength": 0.02,
+    "radius": 0.5
+  },
+  "film_lut": "kodak_portra_400.cube",
+  "spektrafilm": "kodak_portra_400"
+}

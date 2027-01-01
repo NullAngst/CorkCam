@@ -23,9 +23,11 @@ object GeometryWarp {
         val orientation: Int,
         val rotationRad: Float,
         val warp: WarpRectilinear?,
-        /** Emulated lens distortion, negative for barrel. */
+        /** Emulated lens distortion at the corner of its frame, negative for barrel. */
         val lensDistortion: Float,
-        /** Emulated lateral color: red and blue radial scale. */
+        /** Distance to that corner, as a share of half the source's diagonal (see NegativeMap). */
+        val lensCorner: Float,
+        /** Emulated lateral color: size of the red and blue images relative to green. */
         val lateralRed: Float,
         val lateralBlue: Float,
         /** Where the input texture sits in the sensor (see RawWindow); the full sensor when null. */
@@ -44,6 +46,7 @@ uniform vec4 uKr[3];
 uniform vec2 uKt[3];
 uniform vec2 uWarpCenter;
 uniform float uLensK;
+uniform float uLensCorner;
 uniform vec3 uCa;
 uniform float uZoom;
 uniform float uLod;
@@ -85,10 +88,12 @@ void main() {
 
     vec2 halfSize = uUpSize * 0.5;
     vec2 rel = (p - 0.5) * uUpSize / length(halfSize);
-    float r2 = dot(rel, rel);
+    // The lens's numbers are for its own frame, which is a small part of the
+    // source when a 50mm is cropped out of a wider phone camera.
+    float r2 = dot(rel, rel) / (uLensCorner * uLensCorner);
     vec3 outc;
     for (int ch = 0; ch < 3; ch++) {
-        float s = (1.0 - uLensK * r2) * uCa[ch] / uZoom;
+        float s = (1.0 - uLensK * r2) / (uCa[ch] * uZoom);
         vec2 q = toSensor(0.5 + rel * s * length(halfSize) / uUpSize);
         if (uWarp > 0) q = dngWarp(q, uWarp == 3 ? ch : 0);
         outc[ch] = textureLod(uIn, (q - uWindow.xy) / uWindow.zw, uLod)[ch];
@@ -133,6 +138,7 @@ void main() {
             .seti("uWarp", planes)
             .set("uWarpCenter", (p.warp?.centerX ?: 0.5).toFloat(), (p.warp?.centerY ?: 0.5).toFloat())
             .set("uLensK", p.lensDistortion)
+            .set("uLensCorner", p.lensCorner)
             .set("uCa", p.lateralRed, 1f, p.lateralBlue)
             .set("uZoom", zoom)
             .set("uLod", lod)

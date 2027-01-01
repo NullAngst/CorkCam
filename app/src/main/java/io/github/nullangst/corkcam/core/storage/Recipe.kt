@@ -39,6 +39,14 @@ data class CaptureInfo(
     val ev100: Double = 0.0,
     val timestamp: Long = 0L,
     val stackFrames: Int = 1,
+    /** Speed of the film the frame was shot on; 0 when unknown, as for imports. */
+    val boxIso: Int = 0,
+    /** Stops of light to spare with the emulated lens wide open; negative is a push. */
+    val filmMarginEv: Float = 0f,
+    /** How far from the meter the negative was exposed, before any push. */
+    val filmMeterOffsetEv: Float = 0f,
+    /** Underexposure the phone added to protect highlights. Developing lifts it back. */
+    val exposureBiasEv: Float = 0f,
 )
 
 /**
@@ -54,7 +62,7 @@ data class Recipe(
     val grainStyle: String = Constants.DEFAULT_GRAIN_STYLE,
     val grainPin: GrainPin = GrainPin.AUTO,
     val grainAmount: Float = 1f,
-    /** Meter offset minus push, set at capture. Drives the grain blend. */
+    /** Meter offset minus push on the film it was shot on. GrainOffset works it out for other films. */
     val grainOffsetEv: Float = 0f,
     val simulatedAperture: Float = 1.8f,
     val wbPreset: WbPreset = WbPreset.AS_SHOT,
@@ -72,8 +80,9 @@ data class Recipe(
     val crop: CropRect = CropRect(),
     val rotationDeg: Float = 0f,
     val cropLocked: Boolean = true,
-    val halationStrength: Float = Constants.FILM_HALATION_STRENGTH,
-    val halationRadius: Float = Constants.FILM_HALATION_RADIUS,
+    /** Null is the film stock's own amount. */
+    val halationStrength: Float? = null,
+    val halationRadius: Float? = null,
     val highlightRecovery: Float = 1f,
     val noiseLuma: Float = 0f,
     val noiseChroma: Float = 0f,

@@ -4,12 +4,14 @@ import io.github.nullangst.corkcam.core.emulation.GrainSettings
 import io.github.nullangst.corkcam.core.pipeline.GlProgram
 import io.github.nullangst.corkcam.core.pipeline.GlTexture
 import io.github.nullangst.corkcam.core.pipeline.GlslCommon
+import io.github.nullangst.corkcam.core.pipeline.NegativeMap
 
 /**
  * Step 16: film grain, after Darktable's grain module: layered simplex noise
  * added to lightness (CIE L*), strongest in the midtones by the midtones bias.
- * The grain's size is fixed relative to the full-resolution frame, so the
- * preview, the 1:1 view and the export show the same grain. In small previews
+ * The grain's size is fixed relative to the whole negative, so the preview,
+ * the 1:1 view and the export show the same grain, and cropping in enlarges
+ * it like a print would. In small previews
  * where a grain is under a pixel, its amplitude is reduced the way averaging would.
  */
 object Grain {
@@ -47,14 +49,12 @@ void main() {
     }
 
     /** Darktable coarseness 1000 is about 1.4 px grains on a 3000 px short side. */
-    fun grainPixels(g: GrainSettings, fullShortSide: Int): Float =
-        (g.coarseness / 1000f) * 1.4f * (fullShortSide / 3000f).coerceAtLeast(0.25f)
+    fun grainPixels(g: GrainSettings, negativeShortSide: Int): Float =
+        (g.coarseness / 1000f) * 1.4f * (negativeShortSide / 3000f).coerceAtLeast(0.25f)
 
-    fun run(input: GlTexture, g: GrainSettings, frame: FloatArray, fullW: Int, fullH: Int, seed: Float): GlTexture {
-        val fullShort = minOf(fullW, fullH)
-        val grainPx = grainPixels(g, fullShort)
-        val outShort = minOf(input.width / frame[2], input.height / frame[3])
-        val grainOut = grainPx * outShort / fullShort
+    fun run(input: GlTexture, g: GrainSettings, frame: FloatArray, fullW: Int, fullH: Int, map: NegativeMap, seed: Float): GlTexture {
+        val grainPx = grainPixels(g, map.shortSide)
+        val grainOut = grainPx * map.scale
         val atten = grainOut.coerceIn(0.35f, 1f)
         val out = GlTexture.rgba16f(input.width, input.height)
         program.begin(out)
