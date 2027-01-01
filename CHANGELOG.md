@@ -23,6 +23,7 @@ Format: [Better Changelogs](https://github.com/NullAngst/Better_Changelogs)
 * Fixed the grain not following a change of film in edit mode.
 * Fixed the exposure, rgb levels and LUT 3D modules never loading from a Darktable 5.6 style.
 * Fixed modules with one of Darktable 5.8's new flexi masks being applied to the whole photo. They're skipped like any other mask.
+* Fixed Save as style and the copy button in Settings making files that end in `.dtstyle.xml`, which CorkCam doesn't list. If your profile folder has any, rename them to end in `.dtstyle`.
 * Fixed Darktable dropping the levels from a style saved in CorkCam.
 * Fixed a style's own rgb levels being overwritten by the Levels sliders in edit mode when nobody had touched them.
 * Fixed lens distortion being a fraction of what the profile says, about a fifth for a 50mm, and the red and blue fringes being swapped. Frames with a lens on look slightly different than before.

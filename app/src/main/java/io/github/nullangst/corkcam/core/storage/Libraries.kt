@@ -90,7 +90,7 @@ object Libraries {
         val there = DocumentListing.children(context.contentResolver, tree).map { it.name }.toSet()
         var n = 0
         context.assets.list(Constants.ASSET_STYLES_DIR)?.filter { it !in there }?.forEach { name ->
-            val type = if (name.endsWith(FILM_SUFFIX)) "application/json" else "application/xml"
+            val type = if (name.endsWith(FILM_SUFFIX)) "application/json" else Constants.STYLE_FILE_TYPE
             val f = tree.createFile(type, name) ?: return@forEach
             context.contentResolver.openOutputStream(f.uri)!!.use { out ->
                 context.assets.open("${Constants.ASSET_STYLES_DIR}/$name").use { it.copyTo(out) }

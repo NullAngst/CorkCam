@@ -14,6 +14,8 @@ object Constants {
 
     // Bundled assets.
     const val ASSET_STYLES_DIR = "styles"
+    /** Type for creating .dtstyle files. With an XML type, Android adds .xml to the name. */
+    const val STYLE_FILE_TYPE = "application/octet-stream"
     const val ASSET_PROFILES_DIR = "profiles"
     const val ASSET_FILM_LUTS_DIR = "luts"
     const val BUNDLED_BODY_ID = "canon-ae1"

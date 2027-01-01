@@ -142,7 +142,7 @@ class EditSession(val frame: FrameFile, private val app: CorkCamApp = CorkCamApp
             val f = tree.createFile(type, fileName) ?: error("could not create $fileName")
             app.contentResolver.openOutputStream(f.uri)!!.use { it.write(text.toByteArray()) }
         }
-        save("$base.dtstyle", "application/xml", xml)
+        save("$base.dtstyle", Constants.STYLE_FILE_TYPE, xml)
         // What a Darktable style has no place for: the film's speed, its glow and its film LUT.
         val film = app.styles.value.filmFor(_recipe.value.filmStyle)
             .copy(style = name, halationStrength = look.halationStrength, halationRadius = look.halationRadius, filmLut = look.filmLut)

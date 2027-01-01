@@ -28,7 +28,7 @@ Last checked: not yet
 
 5. Read the notes of the newest Darktable release for new parameter versions of exposure, rgb levels, LUT 3D, sigmoid, color balance rgb, color equalizer, rgb curve, vignetting and grain. The number is in `DT_MODULE_INTROSPECTION` near the top of `src/iop/<module>.c`. Each one should be in `ModuleOrder.kt`.
 6. Import the Kodak Gold 200 styles into the newest Darktable, export them again, put those in the profile folder, and look at them in Settings. They should be listed with nothing skipped.
-7. Save a look in CorkCam with **Save as style** and apply it in Darktable. It should apply without a message about a module's version.
+7. Save a look in CorkCam with **Save as style**. It should show up in the film list. Import it in Darktable too, where it should apply without a message about a module's version.
 8. Apply the bundled Portra 400 style in Darktable. The spektrafilm module should turn on with Portra 400 chosen, and the photo should look close to CorkCam's.
 
 ### On the phone
