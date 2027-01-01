@@ -1,0 +1,44 @@
+name: Update screenshots
+
+# Run by hand from the Actions tab, picking a branch under "Use workflow from".
+# Draws the README's pictures from the real camera screen and commits them to
+# that branch. It commits nothing when they look the same as before.
+on:
+  workflow_dispatch:
+  push:
+    branches: [readme-screenshots]
+
+permissions:
+  contents: write
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Draw the pictures
+        shell: bash
+        run: bash ./gradlew --no-daemon testDebugUnitTest --tests '*ReadmeScreenshotsTest' --rerun
+
+      - name: Commit them
+        shell: bash
+        run: |
+          mkdir -p docs/screenshots
+          cp -- app/build/reports/readme/*.png docs/screenshots/
+          git add -- docs/screenshots
+          if git diff --cached --quiet; then
+            printf 'The screenshots are already up to date.\n'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Update the README screenshots'
+          git push
