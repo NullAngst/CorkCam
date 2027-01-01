@@ -11,6 +11,7 @@ Last checked: not yet
 * Android's camera behavior: cropped RAW, full-resolution RAW and `DngCreator`. An Android update can change which RAW mode works.
 * Darktable's module versions in `app/src/main/java/io/github/nullangst/corkcam/core/styles/ModuleOrder.kt`. When Darktable raises one, CorkCam skips that module in every new style.
 * The portrait lock in `app/src/main/AndroidManifest.xml`. Foldables and tablets only respect it because of the property next to it, which is for target SDK 36. If a newer target SDK ignores the property, the window turns along with the controls there and the camera screen ends up sideways.
+* The screenshots in `docs/screenshots`. They show the old camera screen until someone runs the **Update screenshots** workflow.
 * The film LUTs in `app/src/main/assets/luts`. They keep working, but spektrafilm's film models get better over time.
 
 ## Every couple of months
@@ -60,12 +61,13 @@ Last checked: not yet
 * A style's info says "no film profile has a film LUT baked from this stock": bake one, as described in the README under Adding a film stock.
 * Portra 400 or CineStill 800T look flat and plain: the debug log has a line about the film LUT that says why. `bash tools/bake_film_luts.sh` makes the bundled ones again.
 * The log says a RAW path "doesn't work here" when it used to: turn **Settings > Experimental: 50 MP RAW for tight lenses** off and on, which makes CorkCam try them all again.
-
+* The checks fail with "Failed to fetch maven artifact" and a 429: Maven Central is busy. Run the failed job again in half an hour.
 * A test in `FinderScreenTest` fails with "text that doesn't fit": the message has the text, the room it needs and the room it has. Make more room in `ui/finder/FinderLayout.kt`, or shorten the text.
 * The camera screen looks wrong but the checks pass: download **reports** from the checks run, and open the pictures in `finder`. They're the real screen, drawn without a phone.
 
 ## When you change something
 
 1. If you changed a film in `tools/make_film_styles.py`, run `python3 tools/make_film_styles.py`. If you changed a spec in `tools/film_luts`, run `bash tools/bake_film_luts.sh`.
-2. Open a pull request. The checks should pass.
-3. Add an entry to `CHANGELOG.md`. For a release, follow "Making a release" in the README. Releases bump the minor version (1.5.0 to 1.6.0), and after x.9.0 comes the next major.
+2. If you changed how the camera screen looks, run the **Update screenshots** workflow on your branch. A new bundled film shows its cartridge in the film list's screenshot until it has a picture in `app/src/test/resources/readme`.
+3. Open a pull request. The checks should pass.
+4. Add an entry to `CHANGELOG.md`. For a release, follow "Making a release" in the README. Releases bump the minor version (1.5.0 to 1.6.0), and after x.9.0 comes the next major.

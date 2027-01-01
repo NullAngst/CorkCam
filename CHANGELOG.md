@@ -2,6 +2,14 @@
 
 Format: [Better Changelogs](https://github.com/NullAngst/Better_Changelogs)
 
+## 2027.01.01 - README screenshots
+
+* Added the icon and screenshots of the camera screen to the top of the README.
+* Added the Update screenshots workflow, which draws them again from the real camera screen and commits them.
+* Fixed the checks failing when Maven Central is busy. What the camera screen's tests download is kept between runs now.
+
+Why: The README described the new camera screen without showing it.
+
 ## 2027.01.01 - v0.9.0 - New camera screen, sideways layout, live film list - Release [here](https://github.com/NullAngst/CorkCam/releases/tag/v0.9.0)
 
 * BREAKING: Aperture priority is gone from Film and Grain modes. The phone's aperture can't change, so all it did there was pick a shutter speed. Set the speed on the wheel instead. Camera bodies that have aperture priority keep it.
