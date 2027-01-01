@@ -30,7 +30,7 @@ import io.github.nullangst.corkcam.ui.FinderColors
 
 /** The cartridge: what's loaded, and the way to the film list. */
 @Composable
-fun FilmButton(film: FilmChoice?, open: Boolean, stacked: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun FilmButton(film: FilmChoice?, open: Boolean, stacked: Boolean, narrow: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val label = film?.label
     val color = if (open) FinderColors.Glow else FinderColors.Cream
     val m = modifier.button("Film: ${label?.name ?: "none"} ${label?.box ?: ""}".trim(), open, onClick)
@@ -42,7 +42,7 @@ fun FilmButton(film: FilmChoice?, open: Boolean, stacked: Boolean, onClick: () -
         }
     } else {
         Row(m, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            FilmCartridge(cartridge)
+            FilmCartridge(cartridge, if (narrow) Modifier.size(36.dp, 44.dp) else Modifier)
             TwoLines(label?.name ?: "No film", label?.box ?: "", color)
         }
     }
@@ -50,7 +50,7 @@ fun FilmButton(film: FilmChoice?, open: Boolean, stacked: Boolean, onClick: () -
 
 /** The lens on the camera, and the way to the lens list. */
 @Composable
-fun LensButton(lens: LensChoice?, open: Boolean, stacked: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun LensButton(lens: LensChoice?, open: Boolean, stacked: Boolean, narrow: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val color = if (open) FinderColors.Glow else FinderColors.Cream
     val m = modifier.button("Lens: ${lens?.title ?: "none"} ${lens?.detail ?: ""}".trim(), open, onClick)
     if (stacked) {
@@ -61,7 +61,7 @@ fun LensButton(lens: LensChoice?, open: Boolean, stacked: Boolean, onClick: () -
     } else {
         Row(m, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
             TwoLines(lens?.title ?: "", lens?.detail ?: "", color, Alignment.End)
-            LensGlass(lens?.glass ?: 0.5f)
+            LensGlass(lens?.glass ?: 0.5f, modifier = if (narrow) Modifier.size(42.dp) else Modifier)
         }
     }
 }

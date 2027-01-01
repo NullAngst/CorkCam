@@ -239,7 +239,7 @@ class FinderScreenTest {
         RuntimeEnvironment.setFontScale(1.5f)
         show(state())
         for (rotation in listOf(0, 90)) for (tray in listOf(null, Tray.FILM, Tray.LENS)) for (look in listOf("All on", "Grain only")) {
-            shown = state(rotation, tray).copy(lookName = look)
+            shown = state(rotation, tray).copy(lookName = look, lensId = "135.0/2.8")
             compose.waitForIdle()
             textFits()
         }

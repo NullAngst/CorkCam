@@ -24,6 +24,9 @@ import io.github.nullangst.corkcam.ui.FinderColors
 /** Bigger text than this wouldn't fit on a wheel or a cartridge. */
 private const val MAX_FONT_SCALE = 1.15f
 
+/** In dp. A full size cartridge and the longest name that comes with the app need this much. */
+private const val NARROW_BUTTON = 124f
+
 /**
  * The camera screen, drawn from [state] alone: the viewfinder of an SLR with
  * the film and the lens as buttons. It knows nothing about the camera, so it
@@ -88,8 +91,10 @@ private fun Controls(l: FinderLayout, s: FinderState, a: FinderActions) {
             null -> Unit
         }
 
-        FilmButton(s.film, s.tray == Tray.FILM, side, { a.onTray(if (s.tray == Tray.FILM) null else Tray.FILM) }, Modifier.area(l.film))
-        LensButton(s.lens, s.tray == Tray.LENS, side, { a.onTray(if (s.tray == Tray.LENS) null else Tray.LENS) }, Modifier.area(l.lens))
+        // On a small phone the pictures shrink so the names still fit.
+        val narrow = l.film.width < NARROW_BUTTON
+        FilmButton(s.film, s.tray == Tray.FILM, side, narrow, { a.onTray(if (s.tray == Tray.FILM) null else Tray.FILM) }, Modifier.area(l.film))
+        LensButton(s.lens, s.tray == Tray.LENS, side, narrow, { a.onTray(if (s.tray == Tray.LENS) null else Tray.LENS) }, Modifier.area(l.lens))
         ShutterButton(s.ready, s.shooting, a.onShutter, Modifier.area(l.shutter))
         FilmFrame(s.lastFrame, s.negative, s.waiting, a.onGallery, Modifier.area(l.gallery))
 
