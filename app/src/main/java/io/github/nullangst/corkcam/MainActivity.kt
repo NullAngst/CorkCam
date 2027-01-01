@@ -103,7 +103,7 @@ private fun App() {
         }
     }
 
-    val theme = resolveTheme(settings, cameraScreen = screen == Screen.Camera)
+    val theme = resolveTheme(settings)
     CorkCamTheme(theme) {
         CrashReportDialog()
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

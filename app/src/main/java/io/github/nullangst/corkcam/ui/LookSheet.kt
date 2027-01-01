@@ -38,7 +38,8 @@ class LookChoice(
     val lensId: String,
 )
 
-@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+/** The look as a sheet from the bottom of the screen. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LookSheet(
     choice: LookChoice,
@@ -51,47 +52,66 @@ fun LookSheet(
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
-            Section("Mode")
+        LookOptions(
+            choice, styles, profiles, phoneCameras, phoneCameraEq, onChange, onPhoneCamera,
+            Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState()),
+        )
+    }
+}
+
+/** Every layer of the look in one list. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun LookOptions(
+    choice: LookChoice,
+    styles: StyleLibrary,
+    profiles: CameraProfiles?,
+    phoneCameras: List<CameraUnit>,
+    phoneCameraEq: Double?,
+    onChange: (LookChoice) -> Unit,
+    onPhoneCamera: (Double?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        Section("Mode")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            EmulationMode.entries.forEach { m ->
+                FilterChip(selected = choice.mode == m, onClick = { onChange(choice.copyWith(mode = m)) }, label = { Text(m.label) })
+            }
+        }
+        Text(choice.mode.description, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+        if (choice.mode.filmColor) {
+            Section("Film stock")
+            styles.filmStyles.forEach { s ->
+                StyleRow(s, styles.filmFor(s.style.fullName).iso, s.style.fullName == choice.filmStyle) { onChange(choice.copyWith(filmStyle = s.style.fullName)) }
+            }
+        } else {
+            Section("35mm grain")
+            styles.grainStyles.forEach { s ->
+                StyleRow(s, styles.filmFor(s.style.fullName).iso, s.style.fullName == choice.grainStyle) { onChange(choice.copyWith(grainStyle = s.style.fullName)) }
+            }
+        }
+        if (choice.mode.body && profiles != null) {
+            Section("Camera body")
+            profiles.bodies.forEach { b ->
+                PickRow(b.name, b.id == choice.bodyId) { onChange(choice.copyWith(bodyId = b.id)) }
+            }
+        }
+        if (choice.mode.lens && profiles != null) {
+            Section("Lens")
+            profiles.lenses.forEach { l ->
+                PickRow(l.name, l.id == choice.lensId) { onChange(choice.copyWith(lensId = l.id)) }
+            }
+        } else if (phoneCameras.isNotEmpty()) {
+            Section("Phone camera")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                EmulationMode.entries.forEach { m ->
-                    FilterChip(selected = choice.mode == m, onClick = { onChange(choice.copyWith(mode = m)) }, label = { Text(m.label) })
-                }
-            }
-            Text(choice.mode.description, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
-            if (choice.mode.filmColor) {
-                Section("Film stock")
-                styles.filmStyles.forEach { s ->
-                    StyleRow(s, styles.filmFor(s.style.fullName).iso, s.style.fullName == choice.filmStyle) { onChange(choice.copyWith(filmStyle = s.style.fullName)) }
-                }
-            } else {
-                Section("35mm grain")
-                styles.grainStyles.forEach { s ->
-                    StyleRow(s, styles.filmFor(s.style.fullName).iso, s.style.fullName == choice.grainStyle) { onChange(choice.copyWith(grainStyle = s.style.fullName)) }
-                }
-            }
-            if (choice.mode.body && profiles != null) {
-                Section("Camera body")
-                profiles.bodies.forEach { b ->
-                    PickRow(b.name, b.id == choice.bodyId) { onChange(choice.copyWith(bodyId = b.id)) }
-                }
-            }
-            if (choice.mode.lens && profiles != null) {
-                Section("Lens")
-                profiles.lenses.forEach { l ->
-                    PickRow(l.name, l.id == choice.lensId) { onChange(choice.copyWith(lensId = l.id)) }
-                }
-            } else if (phoneCameras.isNotEmpty()) {
-                Section("Phone camera")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    phoneCameras.forEach { u ->
-                        val eq = u.equivalentFocalMm.toDouble()
-                        FilterChip(
-                            selected = phoneCameraEq?.let { kotlin.math.abs(it - eq) < 0.5 } ?: (u === phoneCameras.minBy { kotlin.math.abs(it.equivalentFocalMm - 24f) }),
-                            onClick = { onPhoneCamera(eq) },
-                            label = { Text("${eq.roundToInt()}mm") },
-                        )
-                    }
+                phoneCameras.forEach { u ->
+                    val eq = u.equivalentFocalMm.toDouble()
+                    FilterChip(
+                        selected = phoneCameraEq?.let { kotlin.math.abs(it - eq) < 0.5 } ?: (u === phoneCameras.minBy { kotlin.math.abs(it.equivalentFocalMm - 24f) }),
+                        onClick = { onPhoneCamera(eq) },
+                        label = { Text("${eq.roundToInt()}mm") },
+                    )
                 }
             }
         }

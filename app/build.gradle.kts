@@ -73,6 +73,8 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // The camera screen's tests need its fonts and icons.
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
@@ -95,4 +97,8 @@ dependencies {
     testImplementation(libs.junit)
     // Android's org.json is a stub in JVM unit tests; this is the real one.
     testImplementation(libs.org.json)
+    // Draws and presses the camera screen without a phone. Nothing here ends up in the app.
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
 }

@@ -46,6 +46,16 @@ object Constants {
     const val DEFAULT_BOX_ISO = 200
     const val EQUIVALENT_DIAGONAL_MM = 43.27
 
+    // Camera screen.
+    /** Degrees the phone can lean before the layout and the photo's orientation follow. */
+    const val TURN_HOLD_DEGREES = 55
+    /** Width of the viewfinder stills that the film list and the gallery button use. */
+    const val PREVIEW_PICTURE_WIDTH = 160
+    /** How often the film list's previews refresh. */
+    const val FILM_PREVIEW_MS = 300L
+    /** How long a shot's negative stays on the gallery button when nothing turns up to replace it. */
+    const val NEGATIVE_KEEP_MS = 3000L
+
     // Stack mode.
     const val STACK_MIN_FRAMES = 2
     const val STACK_MAX_FRAMES = 8

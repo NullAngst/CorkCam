@@ -18,6 +18,8 @@ data class FilmProfile(
     val filmLut: String = "",
     /** spektrafilm's name for the stock that [filmLut] was baked from, as Darktable's module stores it. */
     val spektrafilm: String = "",
+    /** Color of the cartridge's label on the camera screen, 0xAARRGGBB. Null picks one from the name. */
+    val color: Int? = null,
 ) {
     fun toJson(): String = JSONObject().apply {
         put("style", style)
@@ -28,11 +30,12 @@ data class FilmProfile(
         })
         if (filmLut.isNotEmpty()) put("film_lut", filmLut)
         if (spektrafilm.isNotEmpty()) put("spektrafilm", spektrafilm)
+        color?.let { put("color", "#%06X".format(it and 0xFFFFFF)) }
     }.toString(2)
 
     companion object {
         /** Speeds film is sold at. A number in a stock's name counts as its ISO only when it is one of these. */
-        private val FILM_SPEEDS = setOf(
+        internal val FILM_SPEEDS = setOf(
             12, 20, 25, 32, 40, 50, 64, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 3200, 6400,
         )
 
@@ -48,6 +51,7 @@ data class FilmProfile(
                 halationRadius = (halation?.optDouble("radius") ?: Double.NaN).orDefault(Constants.FILM_HALATION_RADIUS),
                 filmLut = o.optString("film_lut", ""),
                 spektrafilm = o.optString("spektrafilm", ""),
+                color = o.optString("color", "").takeIf { it.isNotEmpty() }?.let(::parseColor),
             )
         }
 
@@ -56,6 +60,11 @@ data class FilmProfile(
             val name = style.substringAfterLast('|')
             val iso = Regex("\\d+").findAll(name).mapNotNull { it.value.toIntOrNull() }.lastOrNull { it in FILM_SPEEDS }
             return FilmProfile(style, iso ?: Constants.DEFAULT_BOX_ISO)
+        }
+
+        private fun parseColor(hex: String): Int {
+            require(Regex("#[0-9A-Fa-f]{6}").matches(hex)) { "color $hex should look like #D69A2D" }
+            return hex.drop(1).toInt(16) or (0xFF shl 24)
         }
 
         private fun Double.orDefault(d: Float) = if (isNaN()) d else toFloat()

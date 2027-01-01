@@ -8,6 +8,7 @@ import io.github.nullangst.corkcam.core.Constants
 import io.github.nullangst.corkcam.core.camera.CameraDiscovery
 import io.github.nullangst.corkcam.core.camera.CameraSession
 import io.github.nullangst.corkcam.core.camera.MeterState
+import io.github.nullangst.corkcam.core.camera.PhoneTurn
 import io.github.nullangst.corkcam.core.camera.PreviewSettings
 import io.github.nullangst.corkcam.core.camera.RawPath
 import io.github.nullangst.corkcam.core.camera.RawPathMemory
@@ -76,8 +77,9 @@ class CameraController(private val app: CorkCamApp = CorkCamApp.instance) {
             markFailed(path)
         }
     }
-    @Volatile var deviceRotation = 0
-        private set
+    private val _turn = MutableStateFlow(0)
+    /** Quarter turns clockwise from upright that the phone is held at, in degrees. */
+    val turn: StateFlow<Int> = _turn
 
     private val _meter = MutableStateFlow(MeterState())
     /** The live meter, mirrored from the session so the screen can collect it before the camera opens. */
@@ -92,7 +94,7 @@ class CameraController(private val app: CorkCamApp = CorkCamApp.instance) {
     private val orientation = object : OrientationEventListener(app) {
         override fun onOrientationChanged(deg: Int) {
             if (deg == ORIENTATION_UNKNOWN) return
-            deviceRotation = ((deg + 45) / 90 * 90) % 360
+            _turn.value = PhoneTurn.next(_turn.value, deg)
         }
     }
 
