@@ -1,4 +1,22 @@
-# CorkCam
+<p align="center">
+  <img src="docs/icon.svg" width="128" alt="CorkCam's icon: a ring of film around the blades of a lens">
+</p>
+
+<h1 align="center">CorkCam</h1>
+
+<p align="center">
+  <img src="docs/screenshots/camera.png" width="31%" alt="The camera screen: viewfinder, f-stop scale with a needle, shutter speed wheel, film cartridge, shutter button and lens">
+  <img src="docs/screenshots/films.png" width="31%" alt="The film list, with what the camera sees on each of the five films">
+  <img src="docs/screenshots/lenses.png" width="31%" alt="The lens list, with lines in the viewfinder for what a 50mm and a 135mm would take in">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/sideways.png" width="95%" alt="The camera screen held sideways, with the film and the lens on the left and the wheel and the shutter button on the right">
+</p>
+
+<p align="center">
+  <sub>The camera screen, its film list, its lens list, and the same screen held sideways. The camera is looking at a color pattern here, shown in each film's own viewfinder colors.</sub>
+</p>
 
 CorkCam is a FOSS Android camera for people who want film photos out of a phone: it shoots RAW and develops each frame as if it came off a Canon AE-1. By default that's with a 50mm f/1.8 lens and Kodak Gold 200, and there are four more films and three more lenses to swap in. Looks are Darktable styles (`.dtstyle`), so a look made in Darktable works here and the other way round.
 
@@ -181,6 +199,13 @@ bash ./gradlew assembleDebug
 
 * `python3 tools/make_film_styles.py` writes the styles and film profiles of every bundled film except Gold 200. The numbers are in `STOCKS` near the top of the script.
 * `bash tools/bake_film_luts.sh` bakes the film LUTs again from the specs in `tools/film_luts`. It needs spektrafilm.
+
+## Updating the screenshots
+
+1. Go to Actions, click the **Update screenshots** workflow, click **Run workflow**.
+2. Pick the branch to put them on, and run it.
+
+It draws the camera screen again without a phone and commits the new pictures to that branch. If nothing looks different, it commits nothing.
 
 ## Making a release
 

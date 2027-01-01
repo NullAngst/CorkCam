@@ -76,13 +76,17 @@ class ReadmeScreenshotsTest {
     private val speeds = listOf(1000, 500, 250, 125, 60, 30, 15, 8, 4, 2).map { 1.0 / it } + listOf(1.0, 2.0)
 
     /** What the camera sees on [film]. Square, so it fills the frame whichever way the phone is held. */
-    private fun pattern(film: String): Bitmap =
-        javaClass.getResourceAsStream("/readme/${film.substringAfter('|').replace(' ', '_')}.jpg")!!.use { BitmapFactory.decodeStream(it)!! }
+    private fun pattern(film: String): Bitmap = checkNotNull(patternOrNull(film)) { "no pattern for $film" }
+
+    private fun patternOrNull(film: String): Bitmap? =
+        javaClass.getResourceAsStream("/readme/${film.substringAfter('|').replace(' ', '_')}.png")?.use { BitmapFactory.decodeStream(it) }
 
     private fun state(film: String, lens: String, tray: Tray? = null, fStop: Double, speed: Double) = FinderState(
         films = library.filmStyles.map { FilmChoice(it.style.fullName, library.labelFor(it.style.fullName)) },
         filmId = film,
-        previews = if (tray != Tray.FILM) emptyMap() else library.filmStyles.associate { it.style.fullName to pattern(it.style.fullName).asImageBitmap() },
+        // A film without a pattern shows its cartridge, like it does in the app until its preview is ready.
+        previews = if (tray != Tray.FILM) emptyMap() else library.filmStyles.map { it.style.fullName }
+            .mapNotNull { f -> patternOrNull(f)?.let { f to it.asImageBitmap() } }.toMap(),
         lenses = listOf(28.0 to 2.8, 50.0 to 1.8, 50.0 to 1.4, 135.0 to 2.8).map { (mm, f) ->
             LensChoice("${mm.toInt()} $f", "${mm.toInt()}mm", "f/${MeterScale.mark(f)}", mm, glassShare(mm, f))
         },
